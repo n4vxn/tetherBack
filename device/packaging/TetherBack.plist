@@ -31,6 +31,7 @@
             "/usr/bin/apt-get",
             "/usr/bin/apt",
             "/usr/libexec/itunesstored",
+            "/usr/libexec/nsurlsessiond",
             "/System/Library/PrivateFrameworks/iTunesStore.framework/Support/itunesstored",
             "/Applications/SafariViewService.app/SafariViewService",
             "/System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.Networking.xpc/com.apple.WebKit.Networking"

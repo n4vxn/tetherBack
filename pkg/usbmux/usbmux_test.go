@@ -1,6 +1,9 @@
 package usbmux
 
-import "testing"
+import (
+	"encoding/binary"
+	"testing"
+)
 
 func TestEncodePortNumber(t *testing.T) {
 	cases := []struct {
@@ -68,5 +71,21 @@ func TestKnownProductModels(t *testing.T) {
 	}
 	if (Device{ProductID: 4776}).IsLegacyTouch() {
 		t.Fatal("iPhone 5/5c must not be a legacy touch")
+	}
+}
+
+func TestEncodeV1Connect(t *testing.T) {
+	got := encodeV1Connect(110, 62080)
+	if len(got) != 28 {
+		t.Fatalf("length = %d", len(got))
+	}
+	if binary.LittleEndian.Uint32(got[4:8]) != legacyProto {
+		t.Fatalf("version = %d, want legacy %d", binary.LittleEndian.Uint32(got[4:8]), legacyProto)
+	}
+	if binary.LittleEndian.Uint32(got[16:20]) != 110 {
+		t.Fatalf("device id = %d", binary.LittleEndian.Uint32(got[16:20]))
+	}
+	if binary.BigEndian.Uint16(got[20:22]) != 62080 {
+		t.Fatalf("port = %d", binary.BigEndian.Uint16(got[20:22]))
 	}
 }

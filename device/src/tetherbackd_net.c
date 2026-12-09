@@ -220,7 +220,7 @@ static int http_direct(int cfd) {
         char *hp = target + 7;
         path = strchr(hp, '/');
         if (path) *path++ = 0;
-        else path = "/";
+        else path = "";
         if (sscanf(hp, "%255[^:]:%d", host, &port) != 2) snprintf(host, sizeof(host), "%s", hp);
         char *save = NULL;
         char *lines = strstr(buf, "\r\n");

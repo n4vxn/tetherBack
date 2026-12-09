@@ -89,6 +89,7 @@ extern int g_stream_count;
 extern int g_verbose;
 extern int g_use_system_proxy;
 extern volatile int g_proxy_applied;
+extern pthread_mutex_t g_proxy_lock;
 
 void logmsg(const char *fmt, ...);
 int send_frame(int fd, uint8_t type, uint32_t stream, const void *data, uint32_t len);

@@ -92,7 +92,7 @@ func (s *Server) handle(query []byte) []byte {
 		return nil
 	}
 	name := strings.ToLower(strings.TrimSuffix(question.Name.String(), "."))
-	if _, blocked := s.opts.Block[name]; blocked {
+	if s.isBlocked(name) {
 		return emptyResponse(h, question, dnsmessage.RCodeSuccess)
 	}
 	if question.Type == dnsmessage.TypeAAAA {
@@ -105,7 +105,14 @@ func (s *Server) handle(query []byte) []byte {
 	s.mu.Lock()
 	if e, ok := s.cache[key]; ok && time.Now().Before(e.expiry) {
 		s.mu.Unlock()
-		return append([]byte(nil), e.msg...)
+		resp := append([]byte(nil), e.msg...)
+		// DNS caches must not replay the transaction ID of the query that
+		// populated the cache.
+		if len(resp) >= 2 && len(query) >= 2 {
+			resp[0] = query[0]
+			resp[1] = query[1]
+		}
+		return resp
 	}
 	s.mu.Unlock()
 	resp := s.forward(query)
@@ -115,6 +122,21 @@ func (s *Server) handle(query []byte) []byte {
 		s.mu.Unlock()
 	}
 	return resp
+}
+
+// isBlocked matches the exact host and every parent domain. This mirrors the
+// parent-domain matching used by the host proxy.
+func (s *Server) isBlocked(name string) bool {
+	for {
+		if _, ok := s.opts.Block[name]; ok {
+			return true
+		}
+		i := strings.IndexByte(name, '.')
+		if i < 0 {
+			return false
+		}
+		name = name[i+1:]
+	}
 }
 
 func emptyResponse(h dnsmessage.Header, q dnsmessage.Question, rcode dnsmessage.RCode) []byte {

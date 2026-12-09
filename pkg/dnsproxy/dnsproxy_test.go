@@ -2,6 +2,7 @@ package dnsproxy
 
 import (
 	"testing"
+	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -45,5 +46,45 @@ func TestBlockedDomain(t *testing.T) {
 	}
 	if _, err := p.AnswerHeader(); err == nil {
 		t.Fatal("blocked domain returned an answer")
+	}
+}
+
+func TestCacheRewritesTransactionID(t *testing.T) {
+	s := New(Options{})
+	q := query(dnsmessage.TypeA, "cached.example")
+	var p dnsmessage.Parser
+	h, err := p.Start(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	question, err := p.Question()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := emptyResponse(h, question, dnsmessage.RCodeSuccess)
+	if cached == nil || len(cached) < 2 {
+		t.Fatal("failed to create cached response")
+	}
+	s.cache["cached.example"] = cacheEntry{msg: cached, expiry: time.Now().Add(time.Minute)}
+	q2 := append([]byte(nil), q...)
+	q2[0], q2[1] = 0x12, 0x34
+	resp := s.handle(q2)
+	if len(resp) < 2 || resp[0] != 0x12 || resp[1] != 0x34 {
+		t.Fatalf("cached response ID = %x, want 1234", resp[:2])
+	}
+}
+
+func TestBlockedParentDomain(t *testing.T) {
+	s := New(Options{Block: map[string]struct{}{"doubleclick.net": {}}})
+	resp := s.handle(query(dnsmessage.TypeA, "ads.doubleclick.net"))
+	if resp == nil {
+		t.Fatal("no response")
+	}
+	var p dnsmessage.Parser
+	if _, err := p.Start(resp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AnswerHeader(); err == nil {
+		t.Fatal("parent-domain block returned an answer")
 	}
 }

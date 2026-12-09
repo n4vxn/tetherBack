@@ -1,4 +1,5 @@
 #include <notify.h>
+#include <poll.h>
 
 #include "tetherbackd.h"
 
@@ -24,6 +25,8 @@ int g_stream_count = 0;
 int g_verbose = 0;
 int g_use_system_proxy = 1;
 volatile int g_proxy_applied = 0;
+pthread_mutex_t g_proxy_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_signal_pipe[2] = {-1, -1};
 
 
 void logmsg(const char *fmt, ...) {
@@ -237,6 +240,7 @@ static void stream_remove_locked(struct stream *st) {
 
 void stream_close_fd(struct stream *st) {
     int fd = -1;
+    FILE *fp = NULL;
     pthread_mutex_lock(&st->lock);
     if (!st->closed) {
         st->closed = 1;
@@ -244,15 +248,14 @@ void stream_close_fd(struct stream *st) {
         st->fd = -1;
         pthread_cond_broadcast(&st->cond);
     }
+    fp = st->deb_fp;
+    st->deb_fp = NULL;
     pthread_mutex_unlock(&st->lock);
     if (fd >= 0) {
         shutdown(fd, SHUT_RDWR);
         close(fd);
     }
-    if (st->deb_fp) {
-        fclose(st->deb_fp);
-        st->deb_fp = NULL;
-    }
+    if (fp) fclose(fp);
 }
 
 void stream_unref(struct stream *st) {
@@ -337,21 +340,25 @@ void close_all_streams(void) {
 /* ------------------------------------------------------------------ */
 
 static void enable_system_proxy(void) {
-    if (!g_use_system_proxy) return;
+    if (!g_use_system_proxy || !g_running) return;
+    pthread_mutex_lock(&g_proxy_lock);
     if (tb_system_proxy_enable(g_http_port, g_state_dir) != 0) {
         logmsg("warning: could not write configd proxy state");
     } else {
         g_proxy_applied = 1;
         logmsg("configd proxy state enabled (127.0.0.1:%d)", g_http_port);
     }
+    pthread_mutex_unlock(&g_proxy_lock);
 }
 
 void restore_system_proxy(void) {
     if (!g_use_system_proxy) return;
+    pthread_mutex_lock(&g_proxy_lock);
     if (g_proxy_applied) {
         tb_system_proxy_restore(g_state_dir);
         g_proxy_applied = 0;
     }
+    pthread_mutex_unlock(&g_proxy_lock);
 }
 
 static int usb_socket_alive(void) {
@@ -582,20 +589,30 @@ static int open_deb_target(struct stream *st) {
 }
 
 static int stream_write_data(struct stream *st, const uint8_t *data, uint32_t len) {
+    pthread_mutex_lock(&st->lock);
     if (st->mode == M_DEB || st->mode == M_FILE) {
-        pthread_mutex_lock(&st->lock);
         if (!st->deb_fp && !st->closed) {
             int fd = open_deb_target(st);
             if (fd >= 0) st->deb_fp = fdopen(fd, "wb");
         }
         FILE *fp = st->deb_fp;
+        if (!fp) {
+            pthread_mutex_unlock(&st->lock);
+            return -1;
+        }
+        // Keep the lock across fwrite so stream_close_fd cannot fclose the
+        // FILE while it is still being written.
+        int rc = fwrite(data, 1, len, fp) == len ? 0 : -1;
         pthread_mutex_unlock(&st->lock);
-        if (!fp) return -1;
-        return fwrite(data, 1, len, fp) == len ? 0 : -1;
+        return rc;
     }
-    if (st->fd < 0) return -1;
-    if (write_full(st->fd, data, len) != 0) return -1;
-    return 0;
+    if (st->closed || st->fd < 0) {
+        pthread_mutex_unlock(&st->lock);
+        return -1;
+    }
+    int rc = write_full(st->fd, data, len);
+    pthread_mutex_unlock(&st->lock);
+    return rc == 0 ? 0 : -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -808,12 +825,14 @@ void *usb_session_thread(void *arg) {
 static void on_signal(int sig) {
     (void)sig;
     g_running = 0;
-    /* Signal context: only unlink the file. notify_set_state/notify_post and
-     * configd calls are not async-signal-safe. launchd restarts the daemon
-     * and main() clears the notify state on startup. */
+    /* Signal context: only async-signal-safe operations. Configd/notify work
+     * and the safe restore happen in main after the self-pipe wakes it. */
     if (g_active_path[0]) unlink(g_active_path);
-    restore_system_proxy();
-    _exit(0);
+    if (g_signal_pipe[1] >= 0) {
+        char c = 1;
+        ssize_t w = write(g_signal_pipe[1], &c, 1);
+        (void)w;
+    }
 }
 
 int main(int argc, char **argv) {
@@ -827,6 +846,12 @@ int main(int argc, char **argv) {
         rl.rlim_cur = 1024;
         rl.rlim_max = 1024;
         setrlimit(RLIMIT_NOFILE, &rl);
+    }
+    if (pipe(g_signal_pipe) == 0) {
+        int flags = fcntl(g_signal_pipe[0], F_GETFL, 0);
+        fcntl(g_signal_pipe[0], F_SETFL, flags | O_NONBLOCK);
+        flags = fcntl(g_signal_pipe[1], F_GETFL, 0);
+        fcntl(g_signal_pipe[1], F_SETFL, flags | O_NONBLOCK);
     }
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_signal);
@@ -904,7 +929,19 @@ int main(int argc, char **argv) {
     pthread_create(&t, NULL, proxy_watchdog_thread, NULL);
     pthread_detach(t);
 
-    while (g_running) pause();
+    while (g_running) {
+        if (g_signal_pipe[0] < 0) {
+            pause();
+            break;
+        }
+        struct pollfd pfd;
+        pfd.fd = g_signal_pipe[0];
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, 1000);
+        if (pr > 0 && (pfd.revents & POLLIN)) break;
+    }
     clear_active();
+    if (g_running == 0) restore_system_proxy();
     return 0;
 }

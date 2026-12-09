@@ -83,6 +83,19 @@ func (c *Client) v2Connect(deviceID uint32, port uint16) (net.Conn, error) {
 	return conn, nil
 }
 
+func encodeV1Connect(deviceID uint32, port uint16) []byte {
+	var req [28]byte
+	// The legacy usbmuxd header and DeviceID are host-order little-endian;
+	// only the TCP PortNumber is network-order.
+	binary.LittleEndian.PutUint32(req[0:4], 28)
+	binary.LittleEndian.PutUint32(req[4:8], legacyProto)
+	binary.LittleEndian.PutUint32(req[8:12], 2) // Connect
+	binary.LittleEndian.PutUint32(req[12:16], 3)
+	binary.LittleEndian.PutUint32(req[16:20], deviceID)
+	binary.BigEndian.PutUint16(req[20:22], port)
+	return req[:]
+}
+
 func (c *Client) v1Connect(deviceID uint32, port uint16) (net.Conn, error) {
 	conn, err := c.dialDaemon()
 	if err != nil {
@@ -97,14 +110,7 @@ func (c *Client) v1Connect(deviceID uint32, port uint16) (net.Conn, error) {
 	if c.Timeout > 0 {
 		_ = conn.SetDeadline(time.Now().Add(c.Timeout))
 	}
-	var req [28]byte
-	binary.BigEndian.PutUint32(req[0:4], 28)
-	binary.BigEndian.PutUint32(req[4:8], 1)  // protocol v1
-	binary.BigEndian.PutUint32(req[8:12], 2) // Connect
-	binary.BigEndian.PutUint32(req[12:16], 3)
-	binary.BigEndian.PutUint32(req[16:20], deviceID)
-	binary.BigEndian.PutUint16(req[20:22], port)
-	if _, err := conn.Write(req[:]); err != nil {
+	if _, err := conn.Write(encodeV1Connect(deviceID, port)); err != nil {
 		return nil, err
 	}
 	h, err := readHeader(conn)
