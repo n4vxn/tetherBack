@@ -132,7 +132,9 @@ across the supported range:
   `currentNetworkName`, and `signalStrengthBars` on iOS 7-9. The tweak swizzles
   both these and the older iPhone OS 3 names.
 - `nsurlsessiond` and `mDNSResponder` consume configd state directly. They do
-  not call the public proxy copy functions, so configd is the integration point.
+  not call the public proxy copy functions, so configd is the proxy integration
+  point. `/usr/libexec/nsurlsessiond` is also in the MobileSubstrate filter so
+  its reachability path can be covered.
 - Safari's networking runs in `com.apple.WebKit.Networking`, and App Store
   networking runs in `itunesstored` under
   `System/Library/PrivateFrameworks/iTunesStore.framework/Support`. Both are
