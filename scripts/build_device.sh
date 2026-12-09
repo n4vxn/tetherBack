@@ -39,14 +39,14 @@ for ARCH in $ARCHS; do
   echo "== compiling $ARCH"
   TARGET="$ARCH-apple-darwin9"
   clang -target "$TARGET" "${COMMON_CFLAGS[@]}" -std=gnu99 -pthread \
-    device/cablenetd.c device/CableNetSystemProxy.c \
+    device/src/cablenetd.c device/src/cablenetd_net.c device/src/CableNetSystemProxy.c \
     -o "$OBJ/cablenetd-$ARCH" \
     -framework CoreFoundation -framework SystemConfiguration -lSystem
 
   clang -target "$TARGET" "${COMMON_CFLAGS[@]}" -fno-objc-arc -fobjc-runtime=macosx-10.5 \
     -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/CableNet.dylib \
     -Wl,-undefined,dynamic_lookup \
-    device/CableNetTweak.m \
+    device/src/CableNetTweak.m \
     -o "$OBJ/CableNet-$ARCH.dylib" \
     -framework Foundation -framework UIKit -framework SystemConfiguration \
     -framework CFNetwork -lSystem
@@ -66,9 +66,9 @@ else
   echo "note: ldid not found; binaries are unsigned" >&2
 fi
 
-cp device/CableNet.plist "$OUT/CableNet.plist"
-cp device/com.n4vxn.cablenetd.plist "$OUT/com.n4vxn.cablenetd.plist"
-cp device/com.n4vxn.cablenet.plist "$OUT/com.n4vxn.cablenet.plist"
+cp device/packaging/CableNet.plist "$OUT/CableNet.plist"
+cp device/packaging/com.n4vxn.cablenetd.plist "$OUT/com.n4vxn.cablenetd.plist"
+cp device/packaging/com.n4vxn.cablenet.plist "$OUT/com.n4vxn.cablenet.plist"
 
 echo "== built"
 file "$OUT/cablenetd" "$OUT/CableNet.dylib"

@@ -66,11 +66,13 @@ restored on disconnect, uninstall, or daemon restart.
 | `pkg/dnsproxy/` | Optional AAAA-suppressing DNS forwarder |
 | `internal/mux/` | Stream multiplexer over one USB TCP connection |
 | `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
-| `device/cablenetd.c` | On-device daemon |
-| `device/CableNetSystemProxy.c` | configd network/proxy state + restore |
-| `device/CableNetTweak.m` | Optional MobileSubstrate fallback hooks |
-| `device/CableNet.plist` | MobileSubstrate filter |
-| `device/com.n4vxn.cablenetd.plist` | LaunchDaemon |
+| `device/src/cablenetd.c` | Daemon core: streams, USB session, control, deb install |
+| `device/src/cablenetd_net.c` | Listeners, direct proxy fallback, DNS responder |
+| `device/src/cablenetd.h` | Shared C types/globals |
+| `device/src/CableNetSystemProxy.c` | configd network/proxy state + restore |
+| `device/src/CableNetTweak.m` | Optional MobileSubstrate fallback hooks |
+| `device/packaging/CableNet.plist` | MobileSubstrate filter |
+| `device/packaging/com.n4vxn.cablenetd.plist` | LaunchDaemon |
 | `scripts/build_device.sh` | Fat armv6 + armv7 build using the 3.1.3 SDK |
 | `scripts/package_deb.sh` | Reversible `.deb` packaging |
 | `tools/` | On-device diagnostic helpers (`cn-url`, `cn-reach`, `cn-ds`, `cn-open`) |
