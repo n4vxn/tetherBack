@@ -17,15 +17,31 @@ type Device struct {
 	Properties   map[string]any
 }
 
-// Product IDs for the models this project targets / has been tested with.
+// USB product IDs for supported models. IDs that are shared by several
+// generations use the name of the supported member(s).
 var knownProducts = map[uint32]string{
 	4752: "iPhone 1G",
 	4753: "iPod touch 1G",
-	4754: "iPod touch 1G",
-	4756: "iPhone 3G",
-	4758: "iPod touch 2G",
-	4760: "iPhone 3GS",
-	4762: "iPod touch 3G",
+	4754: "iPhone 3G",
+	4755: "iPod touch 2G",
+	4756: "iPhone 3GS",
+	4758: "iPod touch 3G (8GB)",
+	4759: "iPhone 4",
+	4761: "iPod touch 3G",
+	4762: "iPad",
+	4764: "iPhone 4 (CDMA)",
+	4766: "iPod touch 4G",
+	4767: "iPad 2",
+	4768: "iPhone 4S",
+	4770: "iPad 2 (3G)",
+	4771: "iPad 2 (CDMA)",
+	4772: "iPad 3",
+	4773: "iPad 3 (CDMA)",
+	4774: "iPad 3 (3G)",
+	4776: "iPhone 5/5c",
+	4777: "iPad 2",
+	4778: "iPod touch 5G+",
+	4779: "iPad 4/mini 1",
 }
 
 // Model returns a human readable model name when the product ID is known.
@@ -40,7 +56,7 @@ func (d Device) Model() string {
 // product ID is authoritative; the serial/UDID fallback covers daemons that
 // omit ProductID.
 func (d Device) IsLegacyTouch() bool {
-	if d.ProductID == 4753 || d.ProductID == 4754 {
+	if d.ProductID == 4753 {
 		return true
 	}
 	return strings.Contains(strings.ToUpper(d.SerialNumber), "IPOD1,1") ||

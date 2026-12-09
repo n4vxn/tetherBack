@@ -44,3 +44,29 @@ func TestDeviceFromMap(t *testing.T) {
 		t.Fatalf("unexpected device: %+v", d)
 	}
 }
+
+func TestKnownProductModels(t *testing.T) {
+	cases := map[uint32]string{
+		4752: "iPhone 1G",
+		4753: "iPod touch 1G",
+		4754: "iPhone 3G",
+		4755: "iPod touch 2G",
+		4756: "iPhone 3GS",
+		4759: "iPhone 4",
+		4758: "iPod touch 3G (8GB)",
+		4761: "iPod touch 3G",
+		4768: "iPhone 4S",
+		4772: "iPad 3",
+		4776: "iPhone 5/5c",
+		4778: "iPod touch 5G+",
+		4779: "iPad 4/mini 1",
+	}
+	for id, want := range cases {
+		if got := (Device{ProductID: id}).Model(); got != want {
+			t.Fatalf("ProductID %d = %q, want %q", id, got, want)
+		}
+	}
+	if (Device{ProductID: 4776}).IsLegacyTouch() {
+		t.Fatal("iPhone 5/5c must not be a legacy touch")
+	}
+}

@@ -20,7 +20,7 @@ func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "tetherback",
 		Short:         "USB reverse tethering and web modernizer for legacy iOS",
-		Long:          "TetherBack gives a jailbroken legacy iOS device internet over USB, with TLS modernization, compression, and image transcoding.",
+		Long:          "TetherBack gives a jailbroken 32-bit iOS 3.1 to 9.3.6 device internet over USB, with TLS modernization, compression, and image transcoding.",
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
