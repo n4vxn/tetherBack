@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"tetherback/internal/adblock"
 	"tetherback/internal/app"
+	"tetherback/internal/config"
+	"tetherback/internal/history"
 	"tetherback/internal/proxy"
 	"tetherback/internal/tui"
 	"tetherback/internal/ui"
@@ -23,16 +26,21 @@ func cmdInteractive() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	mux := usbmux.New()
+	cfgStore := settings
+	cfg := cfgStore.Get()
+	mux := common.client()
 	devices, err := ui.WaitDevice(ctx, mux)
 	if err != nil {
 		return nil
 	}
-	dev, err := huhPickDevice(devices)
+	dev, err := huhPickDevice(devices, cfg.LastDevice)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("Found %s (%s)\n", dev.Model(), dev.UDID)
+	if err := cfgStore.NoteDevice(dev.UDID, dev.Model()); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	}
 
 	if !daemonReachable(mux, dev) {
 		fmt.Printf("TetherBack isn't installed on \"%s\" yet.\n", dev.Model())
@@ -66,33 +74,58 @@ func cmdInteractive() error {
 	}
 	if paths, err := ca.Export(ca.Dir()); err == nil {
 		fmt.Printf("TLS CA: %s\n", paths["tetherback-ca.crt"])
-		fmt.Println("Install once on the device (Safari): http://tetherback.test/ca.mobileconfig")
+		fmt.Println("Install once in Safari on the device: http://tetherback.test/ca.mobileconfig")
+	}
+
+	if err := cfgStore.Update(func(c *config.Config) { c.TLSProxy = true }); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	}
+	hist, herr := history.Load()
+	if herr != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", herr)
 	}
 
 	a := app.New(app.Options{
 		UDID:      dev.UDID,
+		Mux:       mux,
+		Port:      common.port,
 		TLSProxy:  true,
-		Rewrite:   true,
-		MaxImage:  1600,
+		Rewrite:   cfg.Rewrite,
+		MaxImage:  cfg.MaxImage,
 		CA:        ca,
 		Blocklist: adblock.Domains(),
+		Blocking:  cfg.AdBlock,
+		History:   hist,
 	})
+	runCtx, cancelRun := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
-		if err := a.Run(ctx); err != nil {
-			// Dashboard errors are non-fatal; it will show reconnecting state.
+		defer close(done)
+		if err := a.Run(runCtx); err != nil {
+			// Dashboard errors are non-fatal; it shows the reconnecting state.
 		}
 	}()
 
-	return tui.Run(ctx, tui.Options{
-		App:    a,
-		Mux:    mux,
-		Device: dev,
-		CAURL:  "http://tetherback.test/ca.mobileconfig",
+	err = tui.Run(runCtx, tui.Options{
+		App:      a,
+		Mux:      mux,
+		Device:   dev,
+		CAURL:    "http://tetherback.test/ca.mobileconfig",
+		Config:   cfgStore,
+		History:  hist,
+		HTTPPort: common.httpPort,
 	})
+	cancelRun()
+	a.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+	}
+	return err
 }
 
 func daemonReachable(mux *usbmux.Client, dev usbmux.Device) bool {
-	conn, err := mux.Connect(dev.ID, 8080)
+	conn, err := mux.Connect(dev.ID, uint16(common.httpPort))
 	if err != nil {
 		return false
 	}
@@ -140,14 +173,21 @@ func huhPassword(title string) (string, error) {
 	return value, err
 }
 
-func huhPickDevice(devs []usbmux.Device) (usbmux.Device, error) {
+func huhPickDevice(devs []usbmux.Device, preferUDID string) (usbmux.Device, error) {
 	if len(devs) == 1 {
 		return devs[0], nil
 	}
 	selected := 0
 	var opts []huh.Option[int]
 	for i, d := range devs {
-		opts = append(opts, huh.NewOption(fmt.Sprintf("[%d] %-18s %s", i+1, d.Model(), d.UDID), i))
+		if preferUDID != "" && strings.EqualFold(d.UDID, preferUDID) {
+			selected = i
+		}
+		label := fmt.Sprintf("[%d] %-18s %s", i+1, d.Model(), d.UDID)
+		if preferUDID != "" && strings.EqualFold(d.UDID, preferUDID) {
+			label += "  (last used)"
+		}
+		opts = append(opts, huh.NewOption(label, i))
 	}
 	err := huh.NewForm(huh.NewGroup(
 		huh.NewSelect[int]().

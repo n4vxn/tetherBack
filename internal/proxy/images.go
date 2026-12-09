@@ -55,8 +55,8 @@ func (p *Proxy) transcodeImage(body []byte) ([]byte, string, bool) {
 		p.opts.Logf("image transcode: decode failed: %v", err)
 		return nil, "", false
 	}
-	if p.opts.MaxImageDim > 0 {
-		img = shrink(img, p.opts.MaxImageDim)
+	if max := p.MaxImageDim(); max > 0 {
+		img = shrink(img, max)
 	}
 	var buf bytes.Buffer
 	if hasAlpha(img) {

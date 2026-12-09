@@ -6,10 +6,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"tetherback/internal/config"
 	"tetherback/internal/ui"
 )
 
 const version = "1.0"
+
+// settings is loaded once per command by the persistent pre-run hook.
+var settings *config.Store
 
 func newRootCmd() *cobra.Command {
 	common = commonFlags{port: 62080, httpPort: 8080, socks: 1080, timeout: 10 * time.Second}
@@ -21,6 +25,14 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			store, err := config.Load()
+			settings = store
+			if err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if ui.TTY() {
 				return cmdInteractive()
@@ -47,6 +59,8 @@ func newRootCmd() *cobra.Command {
 		newDoctorCmd(),
 		newDNSCmd(),
 		newCACmd(),
+		newConfigCmd(),
+		newHistoryCmd(),
 		newClipboardCmd(),
 		newPushDebCmd(),
 		newVersionCmd(),
@@ -68,6 +82,7 @@ func newRunCmd() *cobra.Command {
 	f.Int("max-image", 1600, "max image dimension (0 disables)")
 	f.Bool("no-rewrite", false, "terminate TLS but do not rewrite content")
 	f.Bool("no-reconnect", false, "exit when the USB connection drops")
+	f.Bool("adblock", true, "block known ad/tracker hostnames")
 	return cmd
 }
 

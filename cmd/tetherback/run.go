@@ -3,15 +3,21 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
+	"tetherback/internal/adblock"
+	"tetherback/internal/config"
+	"tetherback/internal/history"
 	"tetherback/internal/mux"
 	"tetherback/internal/proxy"
+	"tetherback/pkg/usbmux"
 
-	"github.com/spf13/cobra"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 func cmdRun(cmd *cobra.Command, args []string) error {
@@ -21,6 +27,22 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 	maxImage, _ := cmd.Flags().GetInt("max-image")
 	noRewrite, _ := cmd.Flags().GetBool("no-rewrite")
 	noReconnect, _ := cmd.Flags().GetBool("no-reconnect")
+	adblockOn, _ := cmd.Flags().GetBool("adblock")
+	rewrite := !noRewrite
+
+	cfg := settings.Get()
+	if !cmd.Flags().Changed("tls-proxy") {
+		tlsProxy = cfg.TLSProxy
+	}
+	if !cmd.Flags().Changed("no-rewrite") {
+		rewrite = cfg.Rewrite
+	}
+	if !cmd.Flags().Changed("max-image") {
+		maxImage = cfg.MaxImage
+	}
+	if !cmd.Flags().Changed("adblock") {
+		adblockOn = cfg.AdBlock
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lg := c.logger()
@@ -35,17 +57,41 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		paths, err := ca.Export(ca.Dir())
 		if err == nil {
 			fmt.Printf("TetherBack CA: %s\n", paths["tetherback-ca.crt"])
-			fmt.Printf("Install once on the device: %s\n", paths["tetherback.mobileconfig"])
-			fmt.Printf("Or, with the tunnel running, open in device Safari: http://tetherback.test/ca.mobileconfig\n")
+			fmt.Printf("Local profile copy: %s\n", paths["tetherback.mobileconfig"])
+		}
+		fmt.Println("With the tunnel running, install the profile once in Safari on the device:")
+		fmt.Println("  http://tetherback.test/ca.mobileconfig")
+	}
+	p := proxy.New(c.proxyOptions(tlsProxy, rewrite, maxImage), ca)
+	if adblockOn {
+		p.SetBlocklist(adblock.Domains())
+		p.SetBlocking(true)
+	}
+	if settings != nil {
+		if err := settings.Update(func(c *config.Config) {
+			c.TLSProxy = tlsProxy
+			c.Rewrite = rewrite
+			c.MaxImage = maxImage
+			c.AdBlock = adblockOn
+		}); err != nil {
+			lg.Printf("settings: %v", err)
 		}
 	}
-	p := proxy.New(c.proxyOptions(tlsProxy, !noRewrite, maxImage), ca)
+	hist, herr := history.Load()
+	if herr != nil {
+		lg.Printf("history: %v", herr)
+	}
 
+	selector := c.selectorWithConfig()
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		conn, dev, err := c.connect()
+		conn, dev, err := c.connectSelector(selector)
+		if err != nil && selector != "" && c.selector() == "" {
+			// A remembered device is a preference, not a requirement.
+			conn, dev, err = c.connectSelector("")
+		}
 		if err != nil {
 			if c.verbose {
 				lg.Printf("waiting for device: %v", err)
@@ -59,6 +105,8 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		if dev.UDID != "" {
+			// Pin reconnects to the UDID: numeric usbmux IDs change on replug.
+			selector = dev.UDID
 			fmt.Printf("connected: %s (%s, id=%d)\n", dev.UDID, dev.Model(), dev.ID)
 		} else {
 			fmt.Printf("connected: %s\n", conn.RemoteAddr())
@@ -98,12 +146,21 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			}
 			continue
 		}
+		if settings != nil && dev.UDID != "" {
+			if err := settings.NoteDevice(dev.UDID, dev.Model()); err != nil {
+				lg.Printf("settings: %v", err)
+			}
+		}
+		started := time.Now()
+		base := p.StatsSnapshot()
 		select {
 		case <-sess.Done():
 			lg.Printf("USB connection closed: %v", sess.Err())
+			recordSession(hist, dev, started, base, p.StatsSnapshot(), "usb disconnected", lg)
 		case <-ctx.Done():
 			lg.Printf("shutting down")
 			sess.Close()
+			recordSession(hist, dev, started, base, p.StatsSnapshot(), "host shutdown", lg)
 			return nil
 		}
 		if noReconnect {
@@ -113,6 +170,34 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 	}
+}
+
+func recordSession(hist *history.Store, dev usbmux.Device, started time.Time, base, end proxy.StatsSnapshot, reason string, lg *log.Logger) {
+	if hist == nil {
+		return
+	}
+	now := time.Now()
+	entry := history.Entry{
+		Started:   started,
+		Ended:     now,
+		Device:    dev.Model(),
+		UDID:      dev.UDID,
+		Duration:  int64(now.Sub(started).Round(time.Second) / time.Second),
+		BytesUp:   delta(end.BytesUp, base.BytesUp),
+		BytesDown: delta(end.BytesDown, base.BytesDown),
+		Blocked:   delta(end.Blocked, base.Blocked),
+		Reason:    reason,
+	}
+	if err := hist.Add(entry); err != nil {
+		lg.Printf("history: %v", err)
+	}
+}
+
+func delta(after, before int64) int64 {
+	if after <= before {
+		return 0
+	}
+	return after - before
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {

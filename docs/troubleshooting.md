@@ -62,6 +62,21 @@ Cydia's stock source list contains old repositories that no longer exist
 (ModMyI, ZodTTD, ultrasn0w). Remove those sources in Cydia. TetherBack is not
 the cause of those refresh failures.
 
+## Device unplugged while running
+
+Leave the CLI open and plug the device back in. The host retries every couple
+of seconds and reconnects automatically. The History tab records the dropped
+session and the new one. Use `tetherback run --no-reconnect` if you want the
+command to exit on the first disconnect instead.
+
+## Settings or history look wrong
+
+Settings are in `~/.tetherback/config.json` and session history is in
+`~/.tetherback/history.json`. Both are created on first use. Delete either file
+to reset it; a corrupt file is backed up as `.bak` and replaced with defaults.
+`tetherback config` shows the current settings, and `tetherback history` prints
+the session log. Command flags override saved settings for that run.
+
 ## Device state left behind
 
 On an unclean host kill, the daemon's watchdog restores state within a few

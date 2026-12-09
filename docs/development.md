@@ -5,6 +5,8 @@
 ```text
 cmd/tetherback/        Cobra CLI and TUI entry
 internal/app/          shared USB session/proxy lifecycle
+internal/config/       persisted user settings
+internal/history/      persisted session summaries
 internal/mux/          stream multiplexer
 internal/proxy/        HTTP/SOCKS/TLS proxy and rewrite pipeline
 internal/tui/          Bubble Tea dashboard
@@ -45,6 +47,13 @@ Device builds require the iPhoneOS 3.1.3 SDK. Set `TETHERBACK_SDK` or
 - Keep raw mode byte-preserving.
 - Add tests to `internal/proxy`; integration tests are gated behind
   `TETHERBACK_E2E=1`.
+
+## Persistent state
+
+New user-visible settings belong in `internal/config`. Sessions are recorded
+through `internal/history`. Both use atomic writes under `~/.tetherback/` and
+must remain safe when the file is missing or corrupt. Keep the TUI toggle and
+the equivalent CLI flag in sync.
 
 ## Device state changes
 

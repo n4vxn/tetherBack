@@ -78,12 +78,21 @@ go build -o build/tetherback ./cmd/tetherback
 4. Turn Wi-Fi off on the device, then open
    `http://tetherback.test/ca.mobileconfig` in Safari once to trust HTTPS.
 
+TetherBack reconnects automatically if the cable is removed and plugged back
+in. Settings such as ad/tracker blocking, content rewriting, and image
+downscaling are saved in `~/.tetherback/config.json`, and completed sessions
+are kept in `~/.tetherback/history.json` and shown in the History tab. Command
+flags override saved settings for that run and become the new saved values.
+
 Scriptable equivalents:
 
 ```sh
 ./build/tetherback install --ssh-password <device-root-password>
 ./build/tetherback run --tls-proxy
 ./build/tetherback doctor
+./build/tetherback history
+./build/tetherback config
+./build/tetherback config set adblock off
 ./build/tetherback dns --adblock
 ```
 

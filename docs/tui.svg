@@ -9,6 +9,7 @@
     <text x="113" y="77">Doctor</text>
     <text x="235" y="77">Traffic</text>
     <text x="372" y="77">Devices</text>
+    <text x="510" y="77">History</text>
 
     <rect x="8" y="132" width="500" height="120" rx="8" fill="none" stroke="#ffffff" stroke-width="3"/>
     <text x="25" y="165" font-weight="bold">USB &amp; PORTS</text>
@@ -22,9 +23,11 @@
 
     <text x="8" y="303" fill="#ff5faf" font-weight="bold">›</text>
     <text x="35" y="303">Ad/tracker blocking: ON</text>
-    <text x="45" y="335">Sync clipboard</text>
-    <text x="45" y="367">Show CA profile URL</text>
-    <text x="45" y="399">Uninstall TetherBack</text>
+    <text x="45" y="335">Content rewriting: ON</text>
+    <text x="45" y="367">Image downscaling: 1600 px</text>
+    <text x="45" y="399">Sync clipboard</text>
+    <text x="45" y="431">Show CA profile URL</text>
+    <text x="45" y="463">Uninstall TetherBack</text>
 
     <text x="8" y="550" fill="#a9a9a9">[tab/↔] tabs   [↑↓] select   [enter] activate   [q] quit</text>
   </g>

@@ -27,7 +27,11 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("doctor: usbmuxd unavailable")
 	}
 	ok("usbmuxd", fmt.Sprintf("%s (%d device(s))", cl.Socket, len(devs)))
-	dev, err := cl.Find(c.device, false)
+	sel := c.selectorWithConfig()
+	dev, err := cl.Find(sel, false)
+	if err != nil && sel != "" && c.selector() == "" {
+		dev, err = cl.Find("", false)
+	}
 	if err != nil {
 		fail("device", err.Error())
 		return fmt.Errorf("doctor: no usable device")

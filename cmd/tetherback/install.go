@@ -49,6 +49,9 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if settings != nil && res.Device.UDID != "" {
+		_ = settings.NoteDevice(res.Device.UDID, res.Device.Model())
+	}
 	fmt.Printf("installed via %s (%s) on %s\n", res.Tier, res.Mode, res.Device.UDID)
 	return nil
 }

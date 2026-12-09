@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"tetherback/internal/history"
 	"tetherback/internal/mux"
 	"tetherback/internal/proxy"
 	"tetherback/pkg/usbmux"
@@ -15,12 +16,15 @@ import (
 
 type Options struct {
 	UDID      string
+	Mux       *usbmux.Client
 	Port      int
 	TLSProxy  bool
 	Rewrite   bool
 	MaxImage  int
 	CA        *proxy.CA
 	Blocklist map[string]struct{}
+	Blocking  bool
+	History   *history.Store
 	Logf      func(string, ...any)
 }
 
@@ -43,6 +47,7 @@ type App struct {
 	mu        sync.Mutex
 	device    usbmux.Device
 	connected bool
+	stopping  bool
 	since     time.Time
 	session   *mux.Session
 }
@@ -62,9 +67,13 @@ func New(opts Options) *App {
 	}, opts.CA)
 	if opts.Blocklist != nil {
 		p.SetBlocklist(opts.Blocklist)
-		p.SetBlocking(true)
+		p.SetBlocking(opts.Blocking)
 	}
-	return &App{opts: opts, mux: usbmux.New(), proxy: p}
+	muxClient := opts.Mux
+	if muxClient == nil {
+		muxClient = usbmux.New()
+	}
+	return &App{opts: opts, mux: muxClient, proxy: p}
 }
 
 func (a *App) Proxy() *proxy.Proxy { return a.proxy }
@@ -143,18 +152,26 @@ func (a *App) Run(ctx context.Context) error {
 				continue
 			}
 		}
+		started := time.Now()
+		base := a.proxy.StatsSnapshot()
 		a.mu.Lock()
-		a.device, a.connected, a.since, a.session = dev, true, time.Now(), sess
+		a.device, a.connected, a.since, a.session, a.stopping = dev, true, started, sess, false
 		a.mu.Unlock()
 		a.opts.Logf("connected: %s (%s)", dev.UDID, dev.Model())
 		go sess.Keepalive(3*time.Second, 15*time.Second)
 		select {
 		case <-ctx.Done():
 			sess.Close()
+			a.finishSession(dev, started, base, "host shutdown")
 			a.clear()
 			return nil
 		case <-sess.Done():
 			a.opts.Logf("USB connection closed: %v", sess.Err())
+			reason := "usb disconnected"
+			if a.isStopping() {
+				reason = "host exit"
+			}
+			a.finishSession(dev, started, base, reason)
 			a.clear()
 		}
 		select {
@@ -172,11 +189,50 @@ func (a *App) clear() {
 	a.mu.Unlock()
 }
 
+func (a *App) isStopping() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.stopping
+}
+
+// finishSession appends a persisted history entry for the session that just
+// ended. Byte and block counts are deltas from the connection baseline because
+// proxy counters live for the whole host process.
+func (a *App) finishSession(dev usbmux.Device, started time.Time, base proxy.StatsSnapshot, reason string) {
+	if a.opts.History == nil {
+		return
+	}
+	now := time.Now()
+	end := a.proxy.StatsSnapshot()
+	entry := history.Entry{
+		Started:   started,
+		Ended:     now,
+		Device:    dev.Model(),
+		UDID:      dev.UDID,
+		Duration:  int64(now.Sub(started).Round(time.Second) / time.Second),
+		BytesUp:   positiveDelta(end.BytesUp, base.BytesUp),
+		BytesDown: positiveDelta(end.BytesDown, base.BytesDown),
+		Blocked:   positiveDelta(end.Blocked, base.Blocked),
+		Reason:    reason,
+	}
+	if err := a.opts.History.Add(entry); err != nil {
+		a.opts.Logf("history: %v", err)
+	}
+}
+
+func positiveDelta(after, before int64) int64 {
+	if after <= before {
+		return 0
+	}
+	return after - before
+}
+
 func (a *App) Close() {
 	a.mu.Lock()
 	s := a.session
 	a.session = nil
 	a.connected = false
+	a.stopping = true
 	a.mu.Unlock()
 	if s != nil {
 		s.Close()

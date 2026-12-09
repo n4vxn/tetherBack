@@ -167,7 +167,7 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 		return nil
 	}
 
-	if p.opts.TLSProxy && p.opts.Rewrite {
+	if p.opts.TLSProxy && p.Rewrite() {
 		// Ask for every modern encoding we can decode. This saves USB
 		// bandwidth; the response is always delivered to the device as identity.
 		outReq.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
@@ -182,7 +182,7 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 	}
 	defer resp.Body.Close()
 
-	if p.opts.TLSProxy && p.opts.Rewrite {
+	if p.opts.TLSProxy && p.Rewrite() {
 		p.modernize(resp, req.Method)
 	}
 	stripHopHeaders(resp.Header)

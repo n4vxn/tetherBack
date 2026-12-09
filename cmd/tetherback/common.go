@@ -34,6 +34,17 @@ func (c *commonFlags) selector() string {
 	return c.udid
 }
 
+// selectorWithConfig prefers an explicit flag, then the last device used.
+func (c *commonFlags) selectorWithConfig() string {
+	if sel := c.selector(); sel != "" {
+		return sel
+	}
+	if settings != nil {
+		return settings.Get().LastDevice
+	}
+	return ""
+}
+
 func (c *commonFlags) client() *usbmux.Client {
 	cl := usbmux.New()
 	if c.usbmux != "" {
@@ -46,13 +57,23 @@ func (c *commonFlags) client() *usbmux.Client {
 }
 
 func (c *commonFlags) connect() (net.Conn, usbmux.Device, error) {
+	sel := c.selectorWithConfig()
+	conn, dev, err := c.connectSelector(sel)
+	if err != nil && sel != "" && c.selector() == "" {
+		// A remembered device is a preference, not a requirement.
+		return c.connectSelector("")
+	}
+	return conn, dev, err
+}
+
+func (c *commonFlags) connectSelector(selector string) (net.Conn, usbmux.Device, error) {
 	if c.direct != "" {
 		d := net.Dialer{Timeout: c.timeout}
 		conn, err := d.Dial("tcp", c.direct)
 		return conn, usbmux.Device{}, err
 	}
 	cl := c.client()
-	dev, err := cl.Find(c.selector(), false)
+	dev, err := cl.Find(selector, false)
 	if err != nil {
 		return nil, usbmux.Device{}, err
 	}

@@ -270,3 +270,23 @@ const testWebP = "UklGRkYAAABXRUJQVlA4IDoAAADQAQCdASoCAAIAAUAmJZgCdAEO+KkLAAD+68
 func base64Decode(s string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(s)
 }
+
+func TestRuntimeSettings(t *testing.T) {
+	p := New(Options{Rewrite: true, MaxImageDim: 1600}, nil)
+	if !p.Rewrite() || p.MaxImageDim() != 1600 {
+		t.Fatalf("initial settings: rewrite=%v max=%d", p.Rewrite(), p.MaxImageDim())
+	}
+	p.SetRewrite(false)
+	p.SetMaxImageDim(800)
+	if p.Rewrite() || p.MaxImageDim() != 800 {
+		t.Fatalf("updated settings: rewrite=%v max=%d", p.Rewrite(), p.MaxImageDim())
+	}
+	p.SetMaxImageDim(-1)
+	if p.MaxImageDim() != 0 {
+		t.Fatalf("negative max = %d, want 0", p.MaxImageDim())
+	}
+	p.SetBlocking(true)
+	if !p.Blocking() {
+		t.Fatal("blocking not enabled")
+	}
+}

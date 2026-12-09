@@ -33,6 +33,8 @@ App / Safari / Cydia
 | `internal/mux` | Framed stream multiplexer over one USB TCP stream |
 | `internal/proxy` | HTTP/CONNECT, SOCKS5, TLS proxy, rewrite pipeline, image pipeline |
 | `internal/app` | Shared session/proxy lifecycle used by CLI and TUI |
+| `internal/config` | Persisted user settings |
+| `internal/history` | Persisted per-session summaries |
 | `internal/tui` | Bubble Tea dashboard |
 | `internal/ui` | USB wait spinner and terminal checks |
 | `internal/dnsproxy` | Optional DNS forwarder with AAAA suppression |
@@ -103,3 +105,27 @@ device cannot be installed this way.
 The host is foreground-only. Closing the CLI, `q`, or `Ctrl+C` ends the mux
 session. The daemon then restores configd state so the device no longer has a
 fake proxy or online state.
+
+`internal/app` keeps retrying while the host is open. If the device is
+unplugged, the session is recorded, its state is cleared, and the next attached
+device with the same UDID is picked up automatically. The dashboard shows the
+reconnecting state and refreshes its device checks against the live usbmux ID.
+
+## Settings and history
+
+Host preferences live in `~/.tetherback/config.json`:
+
+- ad/tracker blocking
+- content rewriting
+- maximum image dimension
+- last device UDID and model
+- last TLS proxy mode
+
+The TUI writes these values when a toggle changes. `tetherback run` updates the
+same file and uses it as defaults when a flag is not passed, so a flag always
+wins for that run.
+
+Each connected session appends an entry to `~/.tetherback/history.json` with
+the device, start and end time, duration, bytes up/down, blocked count, and the
+reason it ended. The History tab reads this file, so sessions survive restarts.
+Files are written atomically with mode `0600`.

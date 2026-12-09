@@ -131,7 +131,29 @@ or:
 ```
 
 The host must remain running while using the device. Closing it restores the
-device's original network state.
+device's original network state. If the device is unplugged, the host keeps
+retrying and reconnects when it returns.
+
+`run` uses saved settings from `~/.tetherback/config.json` when a flag is not
+given. `--tls-proxy`, `--no-rewrite`, `--max-image`, and `--adblock` override
+them for that run and update the saved values.
+
+## Settings and history
+
+- Settings: `~/.tetherback/config.json`
+- Sessions: `~/.tetherback/history.json`
+- Ad/tracker blocking, content rewriting, and image downscaling can be toggled
+  from the TUI; the choice persists across runs.
+- The same values can be changed without the TUI:
+
+```sh
+tetherback config
+tetherback config set adblock off
+tetherback config set rewrite on
+tetherback config set max-image 1024
+tetherback history
+tetherback history --json
+```
 
 ## Uninstall
 
