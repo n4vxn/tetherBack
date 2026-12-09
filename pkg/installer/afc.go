@@ -187,18 +187,6 @@ func (a *AFC) remove(path string) error {
 	return nil
 }
 
-// Size returns a file size via GetFileInfo, or -1 if unavailable.
-func (a *AFC) Size(path string) int64 {
-	st, payload, err := a.request(afcOpGetFileInfo, cstring(path))
-	if err != nil || st != 0 || len(payload) < 48 {
-		return -1
-	}
-	// GetFileInfo returns a null-terminated key string followed by a
-	// binary plist-like structure; st_size is not reliably parseable across
-	// iOS versions. Callers use this only as a best-effort check.
-	return int64(binary.LittleEndian.Uint64(payload[40:48]))
-}
-
 // startService opens a lockdownd service (after validating the pairing session).
 func startService(mux *usbmux.Client, devID uint32, udid, name string) (net.Conn, error) {
 	record, err := mux.PairRecord(udid)

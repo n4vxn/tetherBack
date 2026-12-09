@@ -1,7 +1,10 @@
 package installer
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -23,10 +26,12 @@ type LockdownInfo struct {
 
 // lockdownConn speaks the lockdownd length-prefixed plist protocol.
 type lockdownConn struct {
-	conn net.Conn
+	conn      net.Conn
+	pair      map[string]any
+	tlsConfig *tls.Config
 }
 
-func dialLockdown(c *usbmux.Client, deviceID uint32) (*lockdownConn, error) {
+func dialLockdown(c *usbmux.Client, deviceID uint32, record []byte) (*lockdownConn, error) {
 	conn, err := c.Connect(deviceID, 62078)
 	if err != nil {
 		return nil, err
@@ -35,12 +40,61 @@ func dialLockdown(c *usbmux.Client, deviceID uint32) (*lockdownConn, error) {
 		conn.Close()
 		return nil, err
 	}
-	l := &lockdownConn{conn: conn}
+	var pair map[string]any
+	if len(record) > 0 {
+		_, _ = plist.Unmarshal(record, &pair)
+	}
+	l := &lockdownConn{conn: conn, pair: pair}
+	if pair != nil {
+		if cfg, err := pairTLSConfig(pair); err == nil {
+			l.tlsConfig = cfg
+		}
+	}
 	if err := l.queryType(); err != nil {
 		conn.Close()
 		return nil, err
 	}
 	return l, nil
+}
+
+func pairTLSConfig(pair map[string]any) (*tls.Config, error) {
+	certPEM, _ := pair["HostCertificate"].([]byte)
+	keyPEM, _ := pair["HostPrivateKey"].([]byte)
+	rootPEM, _ := pair["RootCertificate"].([]byte)
+	if len(certPEM) == 0 || len(keyPEM) == 0 {
+		return nil, fmt.Errorf("pair record missing host certificate/key")
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	if len(rootPEM) > 0 {
+		if blk, _ := pem.Decode(rootPEM); blk != nil {
+			cert.Certificate = append(cert.Certificate, blk.Bytes)
+		}
+	}
+	pool := x509.NewCertPool()
+	if len(rootPEM) > 0 {
+		pool.AppendCertsFromPEM(rootPEM)
+	} else {
+		pool.AppendCertsFromPEM(certPEM)
+	}
+	return &tls.Config{
+		Certificates:       []tls.Certificate{cert},
+		RootCAs:            pool,
+		InsecureSkipVerify: true, // cable-local lockdownd cert has no DNS name
+		MinVersion:         tls.VersionTLS10,
+		MaxVersion:         tls.VersionTLS10,
+		CipherSuites: []uint16{
+			tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
+			tls.TLS_RSA_WITH_AES_128_CBC_SHA,
+			tls.TLS_RSA_WITH_AES_256_CBC_SHA,
+			tls.TLS_RSA_WITH_3DES_EDE_CBC_SHA,
+			tls.TLS_RSA_WITH_RC4_128_SHA,
+			tls.TLS_ECDHE_RSA_WITH_RC4_128_SHA,
+		},
+	}, nil
 }
 
 func (l *lockdownConn) send(v any) error {
@@ -113,6 +167,34 @@ func (l *lockdownConn) getValue(key string) (any, error) {
 	return resp["Value"], nil
 }
 
+func (l *lockdownConn) validatePair() error {
+	if l.pair == nil {
+		return nil
+	}
+	pr := map[string]any{}
+	for _, k := range []string{"DeviceCertificate", "HostCertificate", "RootCertificate", "HostID", "SystemBUID"} {
+		if v, ok := l.pair[k]; ok {
+			pr[k] = v
+		}
+	}
+	if err := l.send(map[string]any{
+		"Label":           "cablenet",
+		"Request":         "ValidatePair",
+		"PairRecord":      pr,
+		"ProtocolVersion": "2",
+	}); err != nil {
+		return err
+	}
+	resp, err := l.recv()
+	if err != nil {
+		return err
+	}
+	if e := stringValue(resp["Error"]); e != "" {
+		return fmt.Errorf("lockdown: ValidatePair: %s", e)
+	}
+	return nil
+}
+
 func (l *lockdownConn) startSession(hostID, systemBUID string) error {
 	if err := l.send(map[string]any{
 		"Label":      "cablenet",
@@ -130,8 +212,22 @@ func (l *lockdownConn) startSession(hostID, systemBUID string) error {
 		return fmt.Errorf("lockdown: StartSession: %s", e)
 	}
 	if b, ok := resp["EnableSessionSSL"].(bool); ok && b {
-		return fmt.Errorf("lockdown: session requires SSL (unsupported for AFC2)")
+		return l.upgradeTLS()
 	}
+	return nil
+}
+
+func (l *lockdownConn) upgradeTLS() error {
+	if l.tlsConfig == nil {
+		return fmt.Errorf("lockdown: session needs SSL but no pair record certificate is available")
+	}
+	tc := tls.Client(l.conn, l.tlsConfig)
+	_ = tc.SetDeadline(time.Now().Add(10 * time.Second))
+	if err := tc.Handshake(); err != nil {
+		return fmt.Errorf("lockdown: TLS handshake: %w", err)
+	}
+	_ = tc.SetDeadline(time.Time{})
+	l.conn = tc
 	return nil
 }
 
@@ -183,11 +279,22 @@ func stringValue(v any) string {
 // ReadLockdownInfo queries ProductType/ProductVersion/CPUArchitecture from the
 // device. It does not require a pairing session for these values on iOS 3–6.
 func ReadLockdownInfo(c *usbmux.Client, dev usbmux.Device) (LockdownInfo, error) {
-	l, err := dialLockdown(c, dev.ID)
+	record, err := c.PairRecord(dev.UDID)
+	if err != nil {
+		return LockdownInfo{}, fmt.Errorf("lockdown: pair record: %w", err)
+	}
+	hostID, systemBUID, err := pairRecordIDs(record)
+	if err != nil {
+		return LockdownInfo{}, err
+	}
+	l, err := dialLockdown(c, dev.ID, record)
 	if err != nil {
 		return LockdownInfo{}, fmt.Errorf("lockdown: %w", err)
 	}
 	defer l.Close()
+	if err := l.startSession(hostID, systemBUID); err != nil {
+		return LockdownInfo{}, err
+	}
 	info := LockdownInfo{UDID: dev.UDID}
 	get := func(key string) string {
 		v, err := l.getValue(key)

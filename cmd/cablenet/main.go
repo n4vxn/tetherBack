@@ -393,7 +393,7 @@ func cmdDoctor(args []string) error {
 	}
 	info, err := installer.ReadLockdownInfo(cl, dev)
 	if err != nil {
-		fail("lockdown", err.Error())
+		warn("lockdown", "pre-flight unavailable ("+err.Error()+"); install will use SSH")
 	} else {
 		ok("lockdown", fmt.Sprintf("%s %s %s", info.ProductType, info.ProductVersion, info.CPUArchitecture))
 		if err := info.ValidateTarget(); err != nil {

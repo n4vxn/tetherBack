@@ -110,7 +110,9 @@ The host embeds the device `.deb` and installs it entirely over USB:
    LaunchDaemon, and removes the temporary file.
 2. **AFC2** (no OpenSSH required): writes the deb to
    `/var/root/Media/Cydia/AutoInstall/` and, with `--reboot --yes`, requests a
-   reboot through diagnostics_relay.
+   reboot through diagnostics_relay. Some 3.x lockdownd builds require a
+   session TLS mode that Go's TLS stack cannot negotiate; on those devices the
+   installer reports the AFC2 error and falls back to SSH/ramdisk.
 3. **SSH Ramdisk**: if port 22 points at a Legacy-iOS-Kit ramdisk, extracts
    `data.tar.gz` directly under `/mnt1` and sets modes/ownership without dpkg.
 
