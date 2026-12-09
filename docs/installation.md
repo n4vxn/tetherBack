@@ -16,7 +16,8 @@ Device:
 
 - Jailbroken, rootful 32-bit iOS device (see
   [compatibility](compatibility.md))
-- OpenSSH installed (the installer requires USB SSH)
+- OpenSSH installed and listening on port 22. This is required: TetherBack
+  installs and bootstraps over USB SSH.
 - MobileSubstrate is optional but recommended
 
 Rebuilding the device package (optional):
@@ -53,6 +54,19 @@ build/com.n4vxn.tetherback_1.0_iphoneos-arm.deb
 `package_deb.sh` refreshes the embedded package at
 `pkg/installer/assets/`, so build the host binary after it.
 
+## OpenSSH is required
+
+TetherBack installs over USB SSH on port 22. OpenSSH must already be installed
+on the device before the installer can run.
+
+If the device has working Wi-Fi, install OpenSSH from Cydia first. If there is
+no working Wi-Fi, boot an SSH Ramdisk with
+[Legacy iOS Kit](https://github.com/LukeZGD/Legacy-iOS-Kit) and install OpenSSH
+from the ramdisk. You can also copy
+`com.n4vxn.tetherback_1.0_iphoneos-arm.deb` to
+`/mnt1/var/root/Media/Cydia/AutoInstall/` from the ramdisk so Cydia installs it
+on the next boot. Then reboot into normal iOS and run `tetherback`.
+
 ## Connect
 
 1. Prepare the host USB layer: macOS works out of the box, Linux needs
@@ -88,9 +102,7 @@ Tier selection:
 ./build/tetherback install --tier ssh
 ```
 
-`auto` uses USB SSH. AFC2 is not supported: lockdownd on iOS 3-6 requires
-legacy TLS renegotiation, which the Go host does not implement. Install
-OpenSSH through the device's package manager first, then run the installer.
+`auto` uses USB SSH. Make sure OpenSSH is installed first as described above.
 
 ## Manual install
 

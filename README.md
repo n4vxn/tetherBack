@@ -78,6 +78,19 @@ go build -o build/tetherback ./cmd/tetherback
 4. Turn Wi-Fi off on the device, then open
    `http://tetherback.test/ca.mobileconfig` in Safari once to trust HTTPS.
 
+### OpenSSH is required
+
+TetherBack installs and bootstraps over USB SSH on port 22, so OpenSSH must
+already be installed on the jailbroken device.
+
+- If the device has working Wi-Fi, install OpenSSH from Cydia first.
+- If there is no working Wi-Fi, boot an SSH Ramdisk with
+  [Legacy iOS Kit](https://github.com/LukeZGD/Legacy-iOS-Kit) and install
+  OpenSSH from the ramdisk. You can also copy
+  `com.n4vxn.tetherback_1.0_iphoneos-arm.deb` to
+  `/mnt1/var/root/Media/Cydia/AutoInstall/` from the ramdisk so Cydia installs
+  it on the next boot. Then reboot into normal iOS and run `tetherback`.
+
 TetherBack reconnects automatically if the cable is removed and plugged back
 in. Settings such as ad/tracker blocking, content rewriting, and image
 downscaling are saved in `~/.tetherback/config.json`, and completed sessions

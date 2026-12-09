@@ -40,15 +40,27 @@ association while the tunnel is active and injects into `itunesstored` for
 App Store networking. This path is **experimental**; App Store behavior has not
 been verified on the tested 3.1.3 device.
 
-## Install requires USB SSH
+## OpenSSH is missing or port 22 is closed
 
-TetherBack installs over USB SSH. AFC2 is not supported because lockdownd on
-iOS 3-6 requires legacy TLS renegotiation, which the Go host cannot perform.
-Install OpenSSH through the device's package manager first:
+TetherBack installs and bootstraps over USB SSH on port 22. If the installer
+reports that USB SSH is unavailable, OpenSSH is not installed or is not
+listening.
+
+If the device has working Wi-Fi, install OpenSSH from Cydia first.
+
+If there is no working Wi-Fi, boot an SSH Ramdisk with
+[Legacy iOS Kit](https://github.com/LukeZGD/Legacy-iOS-Kit) and install OpenSSH
+from the ramdisk. You can also copy
+`com.n4vxn.tetherback_1.0_iphoneos-arm.deb` to
+`/mnt1/var/root/Media/Cydia/AutoInstall/` from the ramdisk so Cydia installs it
+on the next boot. Then reboot into normal iOS and run:
 
 ```sh
 tetherback install --tier ssh --ssh-password <root-password>
 ```
+
+AFC2 is not an alternative install path on iOS 3-6 because lockdownd requires
+legacy TLS renegotiation, which the Go host cannot perform.
 
 ## Cydia refresh errors
 

@@ -23,8 +23,13 @@ Verified on that device:
 
 Known limitations on this target:
 
-- USB SSH is required for installation. AFC2 is not supported because iOS 3-6
-  lockdownd requires legacy TLS renegotiation.
+- USB SSH on port 22 is required: OpenSSH must be installed before TetherBack
+  can be installed.
+- If OpenSSH is missing and Wi-Fi is unavailable, boot an SSH Ramdisk with
+  [Legacy iOS Kit](https://github.com/LukeZGD/Legacy-iOS-Kit) to install it,
+  then reboot into normal iOS.
+- AFC2 is not supported because iOS 3-6 lockdownd requires legacy TLS
+  renegotiation.
 
 ## Built for, but not hardware-tested
 
@@ -43,7 +48,7 @@ Requirements for untested targets:
 
 - jailbroken and rootful
 - 32-bit armv6 or armv7
-- OpenSSH installed
+- OpenSSH installed and listening on port 22
 - MobileSubstrate for the optional hook fallback
 
 Before claiming support, verify at minimum:
