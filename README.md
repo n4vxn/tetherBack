@@ -33,31 +33,23 @@ or AFC2 on devices where it works).
 
 ## Supported devices
 
-### Tested on real hardware
+**Tested on real hardware**
 
-- **iPod touch 1G** (`iPod1,1`), iPhone OS **3.1.3 (7E18)**, armv6, jailbroken,
-  OpenSSH installed.
-- Tested paths: USB tunnel, Safari HTTPS with Wi-Fi off, Cydia refresh,
-  unplug/replug recovery, clean host exit.
-- AFC2 and lockdownd preflight are **not** working reliably on this firmware;
-  USB SSH is the tested install path.
+- **iPod touch 1G** (`iPhone OS 3.1.3`, jailbroken with OpenSSH): USB tunnel, Safari HTTPS (Wi-Fi off), Cydia refresh, unplug/replug recovery, and clean exit verified. (USB SSH is the tested install path; AFC2/`lockdownd` preflight are unreliable on `3.1.3`.)
 
-### Built for, but not yet hardware-tested
+**Experimental (built for, not yet tested on hardware)**
 
-- Jailbroken rootful 32-bit devices on **iOS 3.1 - 6.1.6**, armv6 or armv7,
-  with OpenSSH (recommended) or AFC2.
-- This includes common armv6 devices (iPhone 2G/3G, iPod touch 1G/2G) and
-  armv7 devices (iPhone 3GS/4/4S, iPod touch 3G/4G, iPad 1-3) where the
-  installed iOS version is compatible.
-- These targets compile as a fat `armv6` + `armv7` Mach-O but have not been
-  validated on hardware. Treat them as experimental.
+- Jailbroken 32-bit rootful devices on **`iOS 3.1 to 6.1.6`** (`armv6` / `armv7`) with OpenSSH (recommended) or AFC2:
+  - `iPhone 2G`, `3G`, `3GS`, `4`, `4S`
+  - `iPod touch 2G`, `3G`, `4G`
+  - `iPad 1`, `2`, `3`
 
-### Not supported
+**Not supported**
 
-- Stock / non-jailbroken devices.
-- iOS 7 and newer, arm64/arm64e, and rootless (`/var/jb`) devices.
-- iOS 1.x - 3.0 (firmware and SDK minimums).
-- armv7s-only devices (for example iPhone 5).
+- Non-jailbroken (stock) devices
+- `iOS 7+`, `arm64`/`arm64e`, or rootless (`/var/jb`) jailbreaks
+- `iOS 1.x to 3.0`
+- `armv7s` devices (such as `iPhone 5` / `iPhone 5c` / `iPad 4`)
 
 See [docs/compatibility.md](docs/compatibility.md) for details.
 
