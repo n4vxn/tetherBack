@@ -111,9 +111,3 @@ http://tetherback.test/ca.mobileconfig
 ## Screenshot
 
 <img src="docs/tui.png" width="720" alt="TetherBack interactive dashboard">
-
-## Security
-
-TetherBack performs local TLS interception in `--tls-proxy` mode. Use it only
-with your own device and your own host. The CA private key is stored locally in
-`~/.tetherback/`.
