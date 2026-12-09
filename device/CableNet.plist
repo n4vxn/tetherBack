@@ -1,0 +1,32 @@
+{
+    Filter = {
+        Bundles = (
+            "com.apple.springboard",
+            "com.apple.mobilesafari",
+            "com.apple.WebSheet",
+            "com.apple.WebApp",
+            "com.apple.AppStore",
+            "com.apple.MobileStore",
+            "com.apple.MobileMail",
+            "com.apple.MobileSMS",
+            "com.apple.mobileslideshow",
+            "com.apple.Maps",
+            "com.apple.Stocks",
+            "com.apple.Weather",
+            "com.apple.YouTube",
+            "com.apple.Preferences",
+            "com.apple.MobileAddressBook",
+            "com.apple.MobileCal",
+            "com.apple.MobileNotes",
+            "com.apple.mobiletimer",
+            "com.apple.DemoApp",
+            "com.apple.mobileipod",
+            "com.saurik.Cydia",
+            "com.saurik.Installer"
+        );
+        Executables = (
+            "/usr/bin/apt-get",
+            "/usr/bin/apt"
+        );
+    };
+}

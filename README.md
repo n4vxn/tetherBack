@@ -1,0 +1,191 @@
+# tetherBack (CableNet)
+
+**USB reverse-tethering + web modernizer for iPod touch 1G / iPhone OS 3.1.3.**
+
+CableNet gives a jailbroken iPod touch 1G full internet access over the
+30-pin USB cable with **Wi-Fi completely off**. A pure-Go host process speaks
+usbmuxd, multiplexes streams over USB, terminates modern TLS, and rewrites
+content so 2009 WebKit can render sites from 2026.
+
+The device side is a tiny C daemon plus a configd dynamic-store network state.
+No CydiaSubstrate C-function hooks are required for reachability or proxying.
+
+## Status
+
+Verified on real hardware:
+
+- iPod touch 1G (`iPod1,1`), iPhone OS **3.1.3 (7E18)**, armv6.
+- Wi-Fi interface disabled; USB tunnel active.
+- `SCNetworkReachability` reports **online** natively through configd keys.
+- HTTP and HTTPS load through the host proxy.
+- `https://en.wikipedia.org` loaded successfully (261 KB page).
+- CA profile trusted by iOS 3.1.3.
+- Unplug for 5 seconds -> reachability/proxy state reverts; replug -> automatic
+  reconnect and browsing works again.
+- Cydia refresh reaches live repos. Remaining Cydia errors come from dead
+  default 2009 repositories (ModMyI, ZodTTD, ultrasn0w), not from CableNet.
+
+## How it works
+
+```text
+ Safari / CFNetwork / Cydia
+          |
+          |  configd proxy: 127.0.0.1:8080
+          v
+      cablenetd (device)
+          |
+          |  usbmuxd -> USB cable -> mux frames
+          v
+      cablenet (Go host)
+          |
+          |  TLS 1.2/1.3 + HTTP/2, Brotli/Zstd, WebP/AVIF -> JPEG
+          v
+       the internet
+```
+
+On the device, `cablenetd` writes a complete configd network state while the
+host tunnel is alive:
+
+- `State:/Network/Global/IPv4` -> `PrimaryInterface = lo0`
+- `State:/Network/Global/DNS` -> local responder
+- `State:/Network/Global/Proxies` -> `127.0.0.1:8080`
+- `State:/Network/Service/CableNet/*`
+- `State:/Network/Interface/lo0/*`
+
+It also runs a tiny DNS responder on `127.0.0.1:53` so name-based
+reachability checks complete instantly. Original values are snapshotted and
+restored on disconnect, uninstall, or daemon restart.
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `cmd/cablenet/` | Host CLI |
+| `internal/usbmux/` | Pure-Go usbmuxd client (protocol v1 plist + legacy binary fallback) |
+| `internal/mux/` | Stream multiplexer over one USB TCP connection |
+| `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
+| `device/cablenetd.c` | On-device daemon |
+| `device/CableNetSystemProxy.c` | configd network/proxy state + restore |
+| `device/CableNetTweak.m` | Optional MobileSubstrate fallback hooks |
+| `device/CableNet.plist` | MobileSubstrate filter |
+| `device/com.n4vxn.cablenetd.plist` | LaunchDaemon |
+| `scripts/build_device.sh` | Fat armv6 + armv7 build using the 3.1.3 SDK |
+| `scripts/package_deb.sh` | Reversible `.deb` packaging |
+| `tools/` | On-device diagnostic helpers (`cn-url`, `cn-reach`, `cn-ds`, `cn-open`) |
+
+## Quick start
+
+### 1. Build the host
+
+```sh
+go build -o build/cablenet ./cmd/cablenet
+```
+
+### 2. Build and package the device side
+
+Requires the iPhoneOS 3.1.3 SDK and `ldid`:
+
+```sh
+./scripts/build_device.sh
+./scripts/package_deb.sh
+```
+
+Output:
+
+```text
+build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb
+```
+
+### 3. Install the deb
+
+Over SSH:
+
+```sh
+scp build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb root@<device>:/tmp/
+ssh root@<device> "dpkg -i /tmp/com.n4vxn.cablenet_1.0_iphoneos-arm.deb"
+```
+
+Or copy it to `/var/root/Media/Cydia/AutoInstall/` and reboot.
+
+### 4. Run the host
+
+```sh
+./build/cablenet run --tls-proxy
+```
+
+The host prints the CA profile URL. On the iPod, with the tunnel running, open:
+
+```text
+http://cablenet.test/ca.mobileconfig
+```
+
+Install the profile once in Safari. Then browse normally.
+
+## CLI
+
+```text
+cablenet run        [--tls-proxy] [--device UDID] [--port 62080]
+cablenet status
+cablenet devices
+cablenet ca export  [--dir DIR]
+cablenet push-url   URL
+cablenet clipboard  [TEXT]
+cablenet install    FILE.deb [--push-only]
+```
+
+Useful flags:
+
+- `--tls-proxy` — terminate modern TLS/HTTP2 and modernize content.
+- `--no-rewrite` — terminate TLS but do not decompress/transcode.
+- `--max-image N` — downscale images larger than N pixels.
+- `--direct HOST:PORT` — bypass usbmuxd (testing / `iproxy`).
+- `--no-reconnect` — exit when USB drops.
+
+Raw mode (no TLS MITM):
+
+```sh
+./build/cablenet run
+```
+
+This passes TLS end-to-end and pairs with on-device TLS modernizers.
+
+## Web modernizer
+
+In `--tls-proxy` mode the host:
+
+- terminates TLS 1.2/1.3 from the server using a local per-host CA;
+- presents a TLS 1.0-compatible endpoint to iOS 3.1.3;
+- negotiates HTTP/2 upstream;
+- decodes gzip, deflate, Brotli, and Zstd;
+- converts WebP and AVIF to JPEG/PNG;
+- downscales oversized images;
+- strips CSP/HSTS/COOP/COEP/Alt-Svc headers.
+
+## Notes and limitations
+
+- The iPod must be jailbroken for `cablenetd` and the LaunchDaemon.
+- Modern SPA/JavaScript-heavy sites will not fully render on iOS 3.1.3 WebKit.
+  A future "Lite/Reader" mode is the practical fix.
+- Certificate-pinned apps will reject the MITM CA; use raw mode for those.
+- The default Cydia sources include dead 2009 repositories. Remove ModMyI,
+  ZodTTD, and ultrasn0w for clean refresh output.
+- The local CA private key remains on the host at `~/.cablenet/`. Never commit
+  or share it.
+
+## Uninstall
+
+```sh
+dpkg -r com.n4vxn.cablenet
+```
+
+The package restores configd values, unloads the daemon, and removes its state.
+
+## Security
+
+CableNet's TLS proxy performs local MITM by design. It is intended only for
+your own devices on your own cable. Do not expose the proxy or CA key to a
+network or other users.
+
+## License
+
+License TBD.
