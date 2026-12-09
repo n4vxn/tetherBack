@@ -456,24 +456,17 @@ func cmdInstall(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	path := *debPath
-	if path == "" {
-		for _, p := range []string{
-			"assets/com.n4vxn.cablenet_1.0_iphoneos-arm.deb",
-			"build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb",
-		} {
-			if _, err := os.Stat(p); err == nil {
-				path = p
-				break
-			}
+	var deb []byte
+	name := "com.n4vxn.cablenet_1.0_iphoneos-arm.deb"
+	if *debPath != "" {
+		var err error
+		deb, err = os.ReadFile(*debPath)
+		if err != nil {
+			return err
 		}
-	}
-	if path == "" {
-		return errors.New("install: no embedded .deb; run scripts/package_deb.sh or pass --deb")
-	}
-	deb, err := os.ReadFile(path)
-	if err != nil {
-		return err
+		name = filepath.Base(*debPath)
+	} else {
+		deb, name = installer.EmbeddedDeb()
 	}
 	if *udid == "" {
 		*udid = *device
@@ -485,7 +478,7 @@ func cmdInstall(args []string) error {
 		Password:      *password,
 		Tier:          *tier,
 		Deb:           deb,
-		DebName:       filepath.Base(path),
+		DebName:       name,
 		Yes:           *yes,
 		Reboot:        *reboot,
 		SkipPreflight: *skipPreflight,

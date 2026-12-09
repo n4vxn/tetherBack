@@ -113,6 +113,66 @@ func (l *lockdownConn) getValue(key string) (any, error) {
 	return resp["Value"], nil
 }
 
+func (l *lockdownConn) startSession(hostID, systemBUID string) error {
+	if err := l.send(map[string]any{
+		"Label":      "cablenet",
+		"Request":    "StartSession",
+		"HostID":     hostID,
+		"SystemBUID": systemBUID,
+	}); err != nil {
+		return err
+	}
+	resp, err := l.recv()
+	if err != nil {
+		return err
+	}
+	if e := stringValue(resp["Error"]); e != "" {
+		return fmt.Errorf("lockdown: StartSession: %s", e)
+	}
+	if b, ok := resp["EnableSessionSSL"].(bool); ok && b {
+		return fmt.Errorf("lockdown: session requires SSL (unsupported for AFC2)")
+	}
+	return nil
+}
+
+func (l *lockdownConn) startService(name string) (uint16, bool, error) {
+	if err := l.send(map[string]any{
+		"Label":   "cablenet",
+		"Request": "StartService",
+		"Service": name,
+	}); err != nil {
+		return 0, false, err
+	}
+	resp, err := l.recv()
+	if err != nil {
+		return 0, false, err
+	}
+	if e := stringValue(resp["Error"]); e != "" {
+		return 0, false, fmt.Errorf("lockdown: StartService(%s): %s", name, e)
+	}
+	port := uint16(uintValue(resp["Port"]))
+	ssl, _ := resp["EnableServiceSSL"].(bool)
+	if port == 0 {
+		return 0, ssl, fmt.Errorf("lockdown: StartService(%s) returned no port", name)
+	}
+	return port, ssl, nil
+}
+
+func uintValue(v any) uint64 {
+	switch n := v.(type) {
+	case uint64:
+		return n
+	case int64:
+		return uint64(n)
+	case int:
+		return uint64(n)
+	case float64:
+		return uint64(n)
+	default:
+		return 0
+	}
+}
+
 func (l *lockdownConn) Close() error { return l.conn.Close() }
 
 func stringValue(v any) string {

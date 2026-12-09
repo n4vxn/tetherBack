@@ -61,7 +61,8 @@ restored on disconnect, uninstall, or daemon restart.
 | Path | Purpose |
 |---|---|
 | `cmd/cablenet/` | Host CLI |
-| `pkg/usbmux/` | Pure-Go usbmuxd client (protocol v1 plist + legacy binary fallback) |
+| `pkg/usbmux/` | Pure-Go usbmuxd client, hotplug watcher, pair records |
+| `pkg/installer/` | USB SSH / AFC2 / ramdisk installer and embedded deb |
 | `internal/mux/` | Stream multiplexer over one USB TCP connection |
 | `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
 | `device/cablenetd.c` | On-device daemon |
@@ -96,16 +97,37 @@ Output:
 build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb
 ```
 
-### 3. Install the deb
+### 3. Install over USB (no Wi-Fi SSH required)
 
-Over SSH:
+```sh
+./build/cablenet install
+```
+
+The host embeds the device `.deb` and installs it entirely over USB:
+
+1. **USB SSH** (port 22): uploads the deb to `/tmp`, runs `dpkg -i`, loads the
+   LaunchDaemon, and removes the temporary file.
+2. **AFC2** (no OpenSSH required): writes the deb to
+   `/var/root/Media/Cydia/AutoInstall/` and, with `--reboot --yes`, requests a
+   reboot through diagnostics_relay.
+3. **SSH Ramdisk**: if port 22 points at a Legacy-iOS-Kit ramdisk, extracts
+   `data.tar.gz` directly under `/mnt1` and sets modes/ownership without dpkg.
+
+Useful flags:
+
+```sh
+./build/cablenet install --ssh-password alpine
+./build/cablenet install --tier afc2 --reboot --yes
+./build/cablenet install --tier ramdisk
+```
+
+The legacy `.deb` is also available at
+`build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb` if you prefer manual install:
 
 ```sh
 scp build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb root@<device>:/tmp/
 ssh root@<device> "dpkg -i /tmp/com.n4vxn.cablenet_1.0_iphoneos-arm.deb"
 ```
-
-Or copy it to `/var/root/Media/Cydia/AutoInstall/` and reboot.
 
 ### 4. Run the host
 
@@ -130,7 +152,8 @@ cablenet devices
 cablenet ca export  [--dir DIR]
 cablenet push-url   URL
 cablenet clipboard  [TEXT]
-cablenet install    FILE.deb [--push-only]
+cablenet install    [--tier auto|ssh|afc2|ramdisk] [--ssh-password PW]
+cablenet push-deb   FILE.deb [--push-only]
 ```
 
 Useful flags:
