@@ -23,8 +23,8 @@ Verified on that device:
 
 Known limitations on this target:
 
-- AFC2 fails during the lockdownd session handshake (`EOF`); USB SSH is used.
-- Lockdownd preflight may warn and fall back to USB SSH.
+- USB SSH is required for installation. AFC2 is not supported because iOS 3-6
+  lockdownd requires legacy TLS renegotiation.
 
 ## Built for, but not hardware-tested
 
@@ -43,7 +43,7 @@ Requirements for untested targets:
 
 - jailbroken and rootful
 - 32-bit armv6 or armv7
-- OpenSSH recommended
+- OpenSSH installed
 - MobileSubstrate for the optional hook fallback
 
 Before claiming support, verify at minimum:

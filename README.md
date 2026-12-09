@@ -28,18 +28,18 @@ App / Safari / Cydia
 
 The device daemon writes reachability and proxy keys into configd while the
 host session is alive. When the host is closed, the original state is restored.
-The device needs a jailbreak, root, and a way to install the package (USB SSH,
-or AFC2 on devices where it works).
+The device needs a jailbreak, root, and OpenSSH so the host can install the
+package over USB.
 
 ## Supported devices
 
 **Tested on real hardware**
 
-- **iPod touch 1G** (`iPhone OS 3.1.3`, jailbroken with OpenSSH): USB tunnel, Safari HTTPS (Wi-Fi off), Cydia refresh, unplug/replug recovery, and clean exit verified. (USB SSH is the tested install path; AFC2/`lockdownd` preflight are unreliable on `3.1.3`.)
+- **iPod touch 1G** (`iPhone OS 3.1.3`, jailbroken with OpenSSH): USB install, USB tunnel, Safari HTTPS (Wi-Fi off), Cydia refresh, unplug/replug recovery, and clean exit verified. USB SSH is the only install transport.
 
 **Experimental (built for, not yet tested on hardware)**
 
-- Jailbroken 32-bit rootful devices on **`iOS 3.1 to 6.1.6`** (`armv6` / `armv7`) with OpenSSH (recommended) or AFC2:
+- Jailbroken 32-bit rootful devices on **`iOS 3.1 to 6.1.6`** (`armv6` / `armv7`) with OpenSSH:
   - `iPhone 2G`, `3G`, `3GS`, `4`, `4S`
   - `iPod touch 2G`, `3G`, `4G`
   - `iPad 1`, `2`, `3`

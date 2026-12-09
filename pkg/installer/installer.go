@@ -13,11 +13,10 @@ import (
 type Options struct {
 	UDID           string
 	Password       string
-	Tier           string // auto, ssh, afc2
+	Tier           string // auto, ssh
 	Deb            []byte
 	DebName        string
 	Yes            bool
-	Reboot         bool
 	SkipPreflight  bool
 	Logf           func(string, ...any)
 	PromptPassword func() (string, error)
@@ -25,11 +24,10 @@ type Options struct {
 
 // Result reports how the package was installed.
 type Result struct {
-	Tier           string
-	Mode           string
-	RebootRequired bool
-	Device         usbmux.Device
-	Info           LockdownInfo
+	Tier   string
+	Mode   string
+	Device usbmux.Device
+	Info   TargetInfo
 }
 
 func (o *Options) logf(format string, args ...any) {
@@ -57,36 +55,11 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("device %s is connected over %s, not USB", dev.UDID, dev.Connection)
 	}
 	res := Result{Device: dev}
-	if !opts.SkipPreflight {
-		info, err := ReadLockdownInfo(mux, dev)
-		if err != nil {
-			opts.logf("warning: lockdownd pre-flight unavailable (%v); continuing over USB SSH", err)
-		} else {
-			res.Info = info
-			if err := info.ValidateTarget(); err != nil {
-				return res, err
-			}
-			opts.logf("target: %s %s (%s)", info.ProductType, info.ProductVersion, info.CPUArchitecture)
-		}
-	}
-
 	switch strings.ToLower(opts.Tier) {
 	case "", "auto", "ssh":
-		sshRes, err := installViaSSH(ctx, mux, dev, opts)
-		if err == nil {
-			return sshRes, nil
-		}
-		if opts.Tier == "ssh" {
-			return res, err
-		}
-		opts.logf("USB SSH unavailable: %v", err)
-		afcRes, afcErr := installViaAFC2(ctx, mux, dev, opts)
-		if afcErr == nil {
-			return afcRes, nil
-		}
-		return res, fmt.Errorf("USB SSH failed (%v) and AFC2 install failed (%v)", err, afcErr)
+		return installViaSSH(ctx, mux, dev, opts)
 	case "afc2":
-		return installViaAFC2(ctx, mux, dev, opts)
+		return res, errors.New("AFC2 install is not supported: iOS 3-6 lockdownd requires legacy TLS renegotiation, which the Go host cannot perform; use USB SSH")
 	default:
 		return res, fmt.Errorf("unsupported install tier %q", opts.Tier)
 	}

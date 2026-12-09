@@ -17,7 +17,6 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 	password, _ := cmd.Flags().GetString("ssh-password")
 	debPath, _ := cmd.Flags().GetString("deb")
 	yes, _ := cmd.Flags().GetBool("yes")
-	reboot, _ := cmd.Flags().GetBool("reboot")
 	skipPreflight, _ := cmd.Flags().GetBool("skip-preflight")
 	var deb []byte
 	name := "com.n4vxn.tetherback_1.0_iphoneos-arm.deb"
@@ -40,7 +39,6 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 		Deb:           deb,
 		DebName:       name,
 		Yes:           yes,
-		Reboot:        reboot,
 		SkipPreflight: skipPreflight,
 		Logf: func(format string, a ...any) {
 			fmt.Printf(format+"\n", a...)

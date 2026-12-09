@@ -97,12 +97,11 @@ func newDevicesCmd() *cobra.Command {
 func newInstallCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "install", Short: "Install TetherBack over USB", Args: cobra.NoArgs, RunE: cmdInstall}
 	f := cmd.Flags()
-	f.String("tier", "auto", "install tier: auto, ssh, afc2")
+	f.String("tier", "auto", "install tier: auto, ssh")
 	f.String("ssh-password", "", "root SSH password")
 	f.String("deb", "", "local .deb (default: embedded)")
 	f.Bool("yes", false, "non-interactive")
-	f.Bool("reboot", false, "allow reboot if a tier requires it")
-	f.Bool("skip-preflight", false, "skip lockdownd compatibility check")
+	f.Bool("skip-preflight", false, "skip SSH target compatibility check")
 	return cmd
 }
 

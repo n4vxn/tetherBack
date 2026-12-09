@@ -18,7 +18,7 @@ func isTetherBackHost(hostport string) bool {
 }
 
 // serveLocal serves the CA profile from http://tetherback.local/ so the device can
-// install it without copying files over AFC.
+// install it without copying files to the device.
 func (p *Proxy) serveLocal(c net.Conn, req *http.Request) {
 	if p.ca == nil {
 		writeSimple(c, http.StatusNotFound, "TetherBack CA unavailable in raw mode")

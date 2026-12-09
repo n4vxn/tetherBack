@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"tetherback/internal/mux"
-	"tetherback/pkg/installer"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -41,42 +40,12 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 	} else {
 		ok("device", dev.DebugString())
 	}
-	info, err := installer.ReadLockdownInfo(cl, dev)
-	if err != nil {
-		warn("lockdown", "pre-flight unavailable ("+err.Error()+"); install will use SSH")
-	} else {
-		ok("lockdown", fmt.Sprintf("%s %s %s", info.ProductType, info.ProductVersion, info.CPUArchitecture))
-		if err := info.ValidateTarget(); err != nil {
-			fail("target", err.Error())
-		}
-	}
-
-	// SSH on port 22.
+	// SSH on port 22 is the installation transport.
 	if conn, err := cl.Connect(dev.ID, 22); err != nil {
-		warn("ssh", "port 22 unavailable ("+err.Error()+"); AFC2 may be used")
+		fail("ssh", "port 22 unavailable ("+err.Error()+"); install requires USB SSH")
 	} else {
 		conn.Close()
 		ok("ssh", "port 22 reachable")
-	}
-
-	// AFC2.
-	done := make(chan error, 1)
-	go func() {
-		a, err := installer.OpenAFCSession(cl, dev.ID, dev.UDID)
-		if err == nil {
-			a.Close()
-		}
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if err != nil {
-			warn("afc2", err.Error())
-		} else {
-			ok("afc2", "com.apple.afc2 opened")
-		}
-	case <-time.After(10 * time.Second):
-		warn("afc2", "timed out")
 	}
 
 	// Local proxy on the device (port 8080).

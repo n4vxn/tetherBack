@@ -48,7 +48,7 @@ func cmdInteractive() error {
 			return nil
 		}
 		deb, name := installer.EmbeddedDeb()
-		fmt.Println("Installing over USB (SSH / AFC2)...")
+		fmt.Println("Installing over USB (SSH)...")
 		_, err := installer.Install(ctx, installer.Options{
 			UDID:    dev.UDID,
 			Tier:    "auto",

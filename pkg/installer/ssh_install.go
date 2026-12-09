@@ -40,6 +40,19 @@ func installViaSSH(ctx context.Context, mux *usbmux.Client, dev usbmux.Device, o
 	}
 	defer target.Close()
 
+	if !opts.SkipPreflight {
+		info, _ := readTargetInfo(ctx, target)
+		res.Info = info
+		if info.ProductType == "" || info.ProductVersion == "" {
+			opts.logf("warning: could not read target model/version over SSH")
+		} else {
+			if err := info.ValidateTarget(); err != nil {
+				return res, err
+			}
+			opts.logf("target: %s %s (%s)", info.ProductType, info.ProductVersion, info.CPUArchitecture)
+		}
+	}
+
 	hasDPKG, _ := target.run(ctx, "command -v dpkg")
 	if strings.TrimSpace(hasDPKG) != "" {
 		if err := installLive(ctx, target, opts); err != nil {

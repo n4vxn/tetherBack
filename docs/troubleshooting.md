@@ -40,21 +40,15 @@ association while the tunnel is active and injects into `itunesstored` for
 App Store networking. This path is **experimental**; App Store behavior has not
 been verified on the tested 3.1.3 device.
 
-## AFC2 fails
+## Install requires USB SSH
 
-AFC2 depends on lockdownd session TLS and is not reliable on all firmware. Use
-USB SSH:
+TetherBack installs over USB SSH. AFC2 is not supported because lockdownd on
+iOS 3-6 requires legacy TLS renegotiation, which the Go host cannot perform.
+Install OpenSSH through the device's package manager first:
 
 ```sh
 tetherback install --tier ssh --ssh-password <root-password>
 ```
-
-If SSH is not installed, install OpenSSH through the device's package manager.
-
-## Lockdownd preflight warning
-
-The installer may warn that lockdownd did not return `ProductType`. It falls
-back to USB SSH. This is expected on some older firmware and is non-fatal.
 
 ## Cydia refresh errors
 

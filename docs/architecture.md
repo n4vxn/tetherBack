@@ -39,7 +39,7 @@ App / Safari / Cydia
 | `internal/ui` | USB wait spinner and terminal checks |
 | `internal/dnsproxy` | Optional DNS forwarder with AAAA suppression |
 | `internal/adblock` | Curated tracker/ad hostname list |
-| `pkg/installer` | USB SSH/AFC2 install, embedded package, lockdownd info |
+| `pkg/installer` | USB SSH install, target check, embedded package |
 
 ## Device components
 
@@ -93,12 +93,12 @@ the host over the mux. The host runs the actual proxy protocol.
 The host binary embeds the device package. `tetherback install` probes the
 device and tries:
 
-1. **USB SSH** - uploads `/tmp/*.deb`, runs `dpkg -i`, loads the daemon.
-2. **AFC2** - writes the package to
-   `/var/root/Media/Cydia/AutoInstall/`; requires a working lockdownd session.
+**USB SSH** - validates the target over the same connection, uploads
+`/tmp/*.deb`, runs `dpkg -i`, and loads the daemon.
 
-If neither is available, the installer reports the exact failure. A stock
-device cannot be installed this way.
+AFC2 is not used: iOS 3-6 lockdownd requires legacy TLS renegotiation, which
+the Go host does not implement. A stock device, or a jailbroken device without
+OpenSSH, cannot be installed this way.
 
 ## Lifecycle
 

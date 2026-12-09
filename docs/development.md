@@ -14,7 +14,7 @@ internal/ui/           setup-time terminal helpers
 internal/dnsproxy/     DNS forwarder
 internal/adblock/      tracker/ad hostname list
 pkg/usbmux/            pure-Go usbmuxd client
-pkg/installer/         USB SSH/AFC2 installer and embedded deb
+pkg/installer/         USB SSH installer, target check, embedded deb
 device/src/            daemon, configd bridge, optional tweak
 device/packaging/      LaunchDaemon and MobileSubstrate plists
 tools/                 on-device diagnostics
@@ -37,7 +37,7 @@ Device builds require the iPhoneOS 3.1.3 SDK. Set `TETHERBACK_SDK` or
 ## Adding a device
 
 1. Add the USB product ID to `pkg/usbmux/device.go` for a friendly name.
-2. Verify the device passes `installer.LockdownInfo.ValidateTarget`.
+2. Verify the device passes `installer.TargetInfo.ValidateTarget`.
 3. Add the model to `docs/compatibility.md` as untested.
 4. Run the hardware checklist in that document before marking it tested.
 

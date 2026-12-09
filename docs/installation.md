@@ -16,7 +16,7 @@ Device:
 
 - Jailbroken, rootful 32-bit iOS device (see
   [compatibility](compatibility.md))
-- OpenSSH recommended; AFC2 works only on firmware where lockdownd permits it
+- OpenSSH installed (the installer requires USB SSH)
 - MobileSubstrate is optional but recommended
 
 Rebuilding the device package (optional):
@@ -86,11 +86,11 @@ Tier selection:
 
 ```sh
 ./build/tetherback install --tier ssh
-./build/tetherback install --tier afc2
 ```
 
-`auto` tries SSH first, then AFC2. AFC2 is unreliable on some firmware,
-including the tested iPhone OS 3.1.3 device. USB SSH is the stable path.
+`auto` uses USB SSH. AFC2 is not supported: lockdownd on iOS 3-6 requires
+legacy TLS renegotiation, which the Go host does not implement. Install
+OpenSSH through the device's package manager first, then run the installer.
 
 ## Manual install
 

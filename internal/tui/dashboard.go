@@ -463,11 +463,6 @@ func (m *Model) runDoctor() tea.Cmd {
 			conn.Close()
 			lines = append(lines, okStyle.Render("[ ok ] USB SSH: port 22 reachable"))
 		}
-		if info, err := installer.ReadLockdownInfo(mux, dev); err != nil {
-			lines = append(lines, warnStyle.Render("[warn] lockdownd: "+err.Error()))
-		} else {
-			lines = append(lines, okStyle.Render(fmt.Sprintf("[ ok ] target: %s %s %s", info.ProductType, info.ProductVersion, info.CPUArchitecture)))
-		}
 		if conn, err := mux.Connect(dev.ID, uint16(httpPort)); err != nil {
 			lines = append(lines, failStyle.Render(fmt.Sprintf("[fail] proxy: port %d unavailable", httpPort)))
 		} else {
