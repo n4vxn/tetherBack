@@ -21,7 +21,7 @@ import (
 
 	"cablenet/internal/mux"
 	"cablenet/internal/proxy"
-	"cablenet/internal/usbmux"
+	"cablenet/pkg/usbmux"
 )
 
 const version = "1.0"
