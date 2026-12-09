@@ -43,6 +43,8 @@ package over USB.
   - iOS 7.0 to 9.3.6: `iPhone 4` (7.1.2), `4S`, `5`, `5c`; `iPad 2`, `3`, `4`, `mini 1`; `iPod touch 5G` (9.3.5)
 - Checked statically against the iPhone 4S (9.3.6) IPSW, not live-tested on iOS 4-9 hardware yet. On cellular models, turn Cellular Data off while tethering.
 
+> **Testing one of these devices?** Please open an issue with the result, even if it works. Include the device model, iOS version, install method, and a sanitized `doctor --report` output. See [Reporting issues](#reporting-issues).
+
 **Not supported**
 
 - Non-jailbroken (stock) devices
@@ -151,6 +153,38 @@ when available, and the last 40 lines of the host and device logs.
 
 Reports are sanitized by default: visited URLs are redacted, local usernames
 are masked, device UDIDs are truncated, and SSH passwords are never included.
+Review the report once more before posting it publicly.
+
+## Reporting issues
+
+Experimental results are especially useful. Open an issue at
+[github.com/n4vxn/tetherBack/issues](https://github.com/n4vxn/tetherBack/issues/new)
+and include:
+
+1. Device model and identifier, for example `iPhone4,1` or `iPod1,1`.
+2. iOS version and build, for example `9.3.6 (13G37)`.
+3. Jailbreak and substrate, for example Phoenix, Cydia Substrate, or Substitute.
+4. Host OS, architecture, and TetherBack version.
+5. Exact action that failed, such as install, Safari, App Store, reconnect, or uninstall.
+6. Expected behavior and actual behavior.
+7. Whether Wi-Fi, Cellular Data, OpenSSH, and the host tunnel were on or off.
+8. A sanitized `doctor --report` file, attached or pasted as Markdown.
+
+Generate the report:
+
+```sh
+./build/tetherback doctor --report --save
+```
+
+Or open the TUI **Doctor** tab and press `[c]`. The report is written to
+`~/.tetherback/report.md` and copied to the host clipboard when available.
+
+If the report cannot be generated, attach `~/.tetherback/tetherback.log` and,
+when reachable, `/var/mobile/Media/TetherBack/tetherbackd.log` and
+`/var/mobile/Media/TetherBack/tweak.log`.
+
+The report redacts visited URLs, masks local usernames, and truncates UDIDs.
+Never paste your SSH password or a command line containing `--ssh-password`.
 Review the report once more before posting it publicly.
 
 ## Screenshot
