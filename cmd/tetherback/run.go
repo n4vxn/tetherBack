@@ -78,11 +78,17 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			c.AdBlock = adblockOn
 		}); err != nil {
 			lg.Printf("settings: %v", err)
+			if hostLog != nil {
+				hostLog.Printf("settings: %v", err)
+			}
 		}
 	}
 	hist, herr := history.Load()
 	if herr != nil {
 		lg.Printf("history: %v", herr)
+		if hostLog != nil {
+			hostLog.Printf("history: %v", herr)
+		}
 	}
 
 	selector := c.selectorWithConfig()
@@ -145,7 +151,11 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 				_ = st.Close()
 			}
 		}, func(b []byte) {
-			lg.Printf("device: %s", strings.TrimSpace(string(b)))
+			msg := strings.TrimSpace(string(b))
+			lg.Printf("device: %s", msg)
+			if hostLog != nil {
+				hostLog.Printf("device: %s", msg)
+			}
 		})
 		sess.SetLogger(lg.Printf)
 		go sess.Keepalive(3*time.Second, 15*time.Second)
@@ -213,6 +223,9 @@ func recordSession(hist *history.Store, dev usbmux.Device, started time.Time, ba
 	}
 	if err := hist.Add(entry); err != nil {
 		lg.Printf("history: %v", err)
+		if hostLog != nil {
+			hostLog.Printf("history: %v", err)
+		}
 	}
 }
 

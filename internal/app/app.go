@@ -105,6 +105,7 @@ func (a *App) SendControl(payload string) error {
 
 func (a *App) Run(ctx context.Context) error {
 	var lastWaitLog time.Time
+	var lastConnectLog time.Time
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -124,6 +125,10 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		conn, err := a.mux.Connect(dev.ID, uint16(a.opts.Port))
 		if err != nil {
+			if lastConnectLog.IsZero() || time.Since(lastConnectLog) > 30*time.Second {
+				a.opts.Logf("connect failed: %v", err)
+				lastConnectLog = time.Now()
+			}
 			select {
 			case <-ctx.Done():
 				return nil
@@ -167,15 +172,18 @@ func (a *App) Run(ctx context.Context) error {
 		go sess.Keepalive(3*time.Second, 15*time.Second)
 		select {
 		case <-ctx.Done():
+			a.opts.Logf("host shutdown")
 			sess.Close()
 			a.finishSession(dev, started, base, "host shutdown")
 			a.clear()
 			return nil
 		case <-sess.Done():
-			a.opts.Logf("USB connection closed: %v", sess.Err())
 			reason := "usb disconnected"
 			if a.isStopping() {
 				reason = "host exit"
+				a.opts.Logf("host exit")
+			} else {
+				a.opts.Logf("USB connection closed: %v", sess.Err())
 			}
 			a.finishSession(dev, started, base, reason)
 			a.clear()

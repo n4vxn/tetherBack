@@ -78,12 +78,14 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 		if first[0] == 0x16 { // TLS handshake record
 			cfg, err := p.ca.ServerTLSConfig(host)
 			if err != nil {
+				p.opts.Logf("SOCKS CA config failed: %v", err)
 				return
 			}
 			tlsConn := tls.Server(&bufferedConn{Conn: c, r: br}, cfg)
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			if err := tlsConn.HandshakeContext(ctx); err != nil {
+				p.opts.Logf("SOCKS TLS handshake failed: %v", err)
 				return
 			}
 			p.serveTLS(tlsConn, target)
@@ -91,6 +93,7 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 		}
 		up, err := net.DialTimeout("tcp", target, 20*time.Second)
 		if err != nil {
+			p.opts.Logf("SOCKS upstream connect failed")
 			return
 		}
 		defer up.Close()
@@ -100,6 +103,7 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 
 	up, err := net.DialTimeout("tcp", target, 20*time.Second)
 	if err != nil {
+		p.opts.Logf("SOCKS upstream connect failed")
 		_, _ = c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}

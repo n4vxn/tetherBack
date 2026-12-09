@@ -22,14 +22,20 @@ func Spinner(i int) string {
 	return frames[i%len(frames)]
 }
 
-// WaitDevice polls usbmuxd until one or more USB devices appear.
-func WaitDevice(ctx context.Context, mux *usbmux.Client) ([]usbmux.Device, error) {
+// WaitDevice polls usbmuxd until one or more USB devices appear. The optional
+// logger receives throttled usbmuxd errors for the host log.
+func WaitDevice(ctx context.Context, mux *usbmux.Client, logf ...func(string, ...any)) ([]usbmux.Device, error) {
 	tick := time.NewTicker(800 * time.Millisecond)
 	defer tick.Stop()
 	i := 0
+	var lastLog time.Time
 	for {
 		devs, err := mux.ListDevices()
 		if err != nil {
+			if len(logf) > 0 && logf[0] != nil && (lastLog.IsZero() || time.Since(lastLog) > 30*time.Second) {
+				logf[0]("waiting for usbmuxd: %v", err)
+				lastLog = time.Now()
+			}
 			fmt.Printf("\r\033[2K%s waiting for usbmuxd... %v", Spinner(i), err)
 		} else {
 			var usb []usbmux.Device

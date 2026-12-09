@@ -31,6 +31,7 @@ type Options struct {
 	History  *history.Store
 	HTTPPort int
 	Report   func(context.Context, string, []string) (string, error)
+	Logf     func(string, ...any)
 }
 
 type tickMsg time.Time
@@ -350,6 +351,10 @@ func (m *Model) startInput(kind string) {
 func (m *Model) sendInput(kind, text string) tea.Cmd {
 	dev := m.currentDevice()
 	checks := append([]string(nil), m.doctor...)
+	logf := m.opts.Logf
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
 	return func() tea.Msg {
 		switch kind {
 		case "report":
@@ -364,11 +369,15 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 			}
 			path, err := report.Save(text)
 			if err != nil {
+				logf("report save failed: %v", err)
 				return actionMsg{"report save: " + err.Error()}
 			}
+			logf("report saved: %s", path)
 			if err := report.Copy(text); err != nil {
+				logf("report clipboard copy failed: %v", err)
 				return actionMsg{"saved " + path + " (clipboard unavailable: " + err.Error() + ")"}
 			}
+			logf("report copied to clipboard")
 			return actionMsg{"saved " + path + " and copied to clipboard"}
 		case "uninstall":
 			password := strings.TrimSpace(text)
@@ -378,8 +387,10 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			if err := installer.Uninstall(ctx, installer.Options{UDID: dev.UDID, Password: password}); err != nil {
+				logf("uninstall failed: %v", err)
 				return actionMsg{"uninstall: " + err.Error()}
 			}
+			logf("uninstalled")
 			return actionMsg{"uninstalled; respring may follow"}
 		default:
 			if strings.TrimSpace(text) == "" {

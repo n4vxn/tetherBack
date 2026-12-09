@@ -29,7 +29,11 @@ func cmdInteractive() error {
 	cfgStore := settings
 	cfg := cfgStore.Get()
 	mux := common.client()
-	devices, err := ui.WaitDevice(ctx, mux)
+	devices, err := ui.WaitDevice(ctx, mux, func(format string, a ...any) {
+		if hostLog != nil {
+			hostLog.Printf(format, a...)
+		}
+	})
 	if err != nil {
 		return nil
 	}
@@ -46,6 +50,9 @@ func cmdInteractive() error {
 	}
 
 	if !daemonReachable(mux, dev) {
+		if hostLog != nil {
+			hostLog.Printf("daemon not reachable on port %d", common.httpPort)
+		}
 		fmt.Printf("TetherBack isn't installed on \"%s\" yet.\n", dev.Model())
 		if !huhConfirm("Install TetherBack onto "+dev.Model()+" over USB?", true) {
 			return nil
@@ -128,6 +135,11 @@ func cmdInteractive() error {
 		Report: func(ctx context.Context, password string, checks []string) (string, error) {
 			return buildReportText(&common, deviceViewFrom(dev), checks, password)
 		},
+		Logf: func(format string, a ...any) {
+			if hostLog != nil {
+				hostLog.Printf(format, a...)
+			}
+		},
 	})
 	cancelRun()
 	a.Close()
@@ -159,7 +171,10 @@ func waitDaemon(ctx context.Context, mux *usbmux.Client, dev usbmux.Device, time
 		case <-time.After(time.Second):
 		}
 	}
-	return fmt.Errorf("tetherbackd did not become reachable on port 8080")
+	if hostLog != nil {
+		hostLog.Printf("daemon: did not become reachable on port %d", common.httpPort)
+	}
+	return fmt.Errorf("tetherbackd did not become reachable on port %d", common.httpPort)
 }
 
 func huhConfirm(title string, def bool) bool {
