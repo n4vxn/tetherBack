@@ -1,12 +1,12 @@
 package main
 
 import (
-	"cablenet/internal/mux"
-	"cablenet/pkg/installer"
 	"context"
 	"fmt"
 	"io"
 	"strings"
+	"tetherback/internal/mux"
+	"tetherback/pkg/installer"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -80,18 +80,18 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 		fail("proxy", err.Error())
 	} else {
 		_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
-		fmt.Fprintf(conn, "GET http://cablenet.test/ HTTP/1.1\r\nHost: cablenet.test\r\nConnection: close\r\n\r\n")
+		fmt.Fprintf(conn, "GET http://tetherback.test/ HTTP/1.1\r\nHost: tetherback.test\r\nConnection: close\r\n\r\n")
 		body, _ := io.ReadAll(io.LimitReader(conn, 64<<10))
 		conn.Close()
-		if strings.Contains(string(body), "200 OK") && strings.Contains(strings.ToLower(string(body)), "cablenet") {
+		if strings.Contains(string(body), "200 OK") && strings.Contains(strings.ToLower(string(body)), "tetherback") {
 			ok("proxy", "HTTP through 127.0.0.1:8080 works")
 		} else {
-			fail("proxy", "unexpected response; is `cablenet run --tls-proxy` running?")
+			fail("proxy", "unexpected response; is `tetherback run --tls-proxy` running?")
 		}
 	}
 
 	if probeDaemon {
-		warn("daemon", "probing 62080 will preempt an active cablenet run")
+		warn("daemon", "probing 62080 will preempt an active tetherback run")
 		if conn, err := cl.Connect(dev.ID, uint16(c.port)); err != nil {
 			fail("daemon", err.Error())
 		} else {

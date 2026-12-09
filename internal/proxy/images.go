@@ -123,11 +123,11 @@ func hasAlpha(img image.Image) bool {
 	return false
 }
 
-// decodeAVIF uses an external decoder when available. The main CableNet
+// decodeAVIF uses an external decoder when available. The main TetherBack
 // binary stays pure Go; AVIF is optional and degrades cleanly when no helper
 // is installed.
 func decodeAVIF(data []byte) (image.Image, error) {
-	dir, err := os.MkdirTemp("", "cablenet-avif-")
+	dir, err := os.MkdirTemp("", "tetherback-avif-")
 	if err != nil {
 		return nil, err
 	}

@@ -1,4 +1,4 @@
-#include "cablenetd.h"
+#include "tetherbackd.h"
 
 const uint8_t kMagic[4] = {'C', 'B', 'N', '1'};
 int g_usb_port = DEFAULT_USB_PORT;
@@ -44,7 +44,7 @@ void logmsg(const char *fmt, ...) {
         }
     }
     if (g_verbose || !g_log_path[0]) {
-        fprintf(stderr, "cablenetd: %s\n", line);
+        fprintf(stderr, "tetherbackd: %s\n", line);
     }
     pthread_mutex_unlock(&g_log_lock);
 }
@@ -336,7 +336,7 @@ void close_all_streams(void) {
 
 static void enable_system_proxy(void) {
     if (!g_use_system_proxy) return;
-    if (cn_system_proxy_enable(g_http_port, g_state_dir) != 0) {
+    if (tb_system_proxy_enable(g_http_port, g_state_dir) != 0) {
         logmsg("warning: could not write configd proxy state");
     } else {
         g_proxy_applied = 1;
@@ -347,7 +347,7 @@ static void enable_system_proxy(void) {
 void restore_system_proxy(void) {
     if (!g_use_system_proxy) return;
     if (g_proxy_applied) {
-        cn_system_proxy_restore(g_state_dir);
+        tb_system_proxy_restore(g_state_dir);
         g_proxy_applied = 0;
     }
 }
@@ -466,8 +466,8 @@ static void handle_control(const uint8_t *payload, uint32_t len) {
         }
     } else if (strcmp(cmd, "status") == 0) {
         char status[256];
-        snprintf(status, sizeof(status), "status\tcablenetd %s pid=%d usb=%d http=%d socks=%d configd=%d",
-                 CN_VERSION, (int)getpid(), g_usb_fd >= 0, g_http_port, g_socks_port, g_proxy_applied);
+        snprintf(status, sizeof(status), "status\ttetherbackd %s pid=%d usb=%d http=%d socks=%d configd=%d",
+                 TB_VERSION, (int)getpid(), g_usb_fd >= 0, g_http_port, g_socks_port, g_proxy_applied);
         send_frame(g_usb_fd, T_CONTROL, 0, status, (uint32_t)strlen(status));
     } else if (strcmp(cmd, "ping") == 0) {
         send_frame(g_usb_fd, T_CONTROL, 0, "pong\t", 5);
@@ -502,7 +502,7 @@ static void run_deb_install(struct stream *st) {
         send_frame(g_usb_fd, T_OPEN_ERR, st->id, "deb: no file", 11);
         return;
     }
-    const char *dpkg = getenv("CABLENET_DPKG");
+    const char *dpkg = getenv("TETHERBACK_DPKG");
     if (!dpkg || !*dpkg) dpkg = "/usr/bin/dpkg";
     if (access(dpkg, X_OK) != 0) dpkg = "/usr/bin/dpkg";
 
@@ -532,7 +532,7 @@ static void run_deb_install(struct stream *st) {
     int status = 0;
     waitpid(pid, &status, 0);
     char done[128];
-    snprintf(done, sizeof(done), "\n[cablenetd] dpkg exit=%d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    snprintf(done, sizeof(done), "\n[tetherbackd] dpkg exit=%d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     send_frame(g_usb_fd, T_DATA, st->id, done, (uint32_t)strlen(done));
     unlink(st->deb_path);
     free(st->deb_path);
@@ -548,7 +548,7 @@ static int open_deb_target(struct stream *st) {
         return fd;
     }
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "/tmp/cablenet-%d-%u.deb", (int)getpid(), st->id);
+    snprintf(path, sizeof(path), "/tmp/tetherback-%d-%u.deb", (int)getpid(), st->id);
     st->deb_path = strdup(path);
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     return fd;
@@ -652,7 +652,7 @@ static void handle_usb_frame(uint8_t type, uint32_t id, uint8_t *payload, uint32
                     send_frame(g_usb_fd, T_CLOSE, id, NULL, 0);
                     stream_close_fd(st);
                 } else {
-                    send_frame(g_usb_fd, T_DATA, id, "[cablenetd] file pushed\n", 25);
+                    send_frame(g_usb_fd, T_DATA, id, "[tetherbackd] file pushed\n", 25);
                     send_frame(g_usb_fd, T_CLOSE, id, NULL, 0);
                     stream_close_fd(st);
                 }
@@ -739,7 +739,7 @@ void *usb_session_thread(void *arg) {
                 }
                 touch_active();
                 if (g_use_system_proxy && now - last_proxy_refresh >= 4) {
-                    cn_system_proxy_enable(g_http_port, g_state_dir);
+                    tb_system_proxy_enable(g_http_port, g_state_dir);
                     last_proxy_refresh = now;
                 }
                 continue;
@@ -802,35 +802,35 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
 
-    const char *state = getenv("CABLENET_STATE_DIR");
-    if (!state || !*state) state = "/var/mobile/Media/CableNet";
+    const char *state = getenv("TETHERBACK_STATE_DIR");
+    if (!state || !*state) state = "/var/mobile/Media/TetherBack";
     snprintf(g_state_dir, sizeof(g_state_dir), "%s", state);
     if (mkdir(g_state_dir, 0755) != 0 && errno != EEXIST) {
-        snprintf(g_state_dir, sizeof(g_state_dir), "/tmp/cablenet");
+        snprintf(g_state_dir, sizeof(g_state_dir), "/tmp/tetherback");
         mkdir(g_state_dir, 0755);
     }
     snprintf(g_active_path, sizeof(g_active_path), "%s/active", g_state_dir);
     snprintf(g_action_path, sizeof(g_action_path), "%s/action", g_state_dir);
-    snprintf(g_log_path, sizeof(g_log_path), "%s/cablenetd.log", g_state_dir);
+    snprintf(g_log_path, sizeof(g_log_path), "%s/tetherbackd.log", g_state_dir);
 
     if (argc > 1 && strcmp(argv[1], "--restore") == 0) {
-        cn_system_proxy_restore(g_state_dir);
+        tb_system_proxy_restore(g_state_dir);
         return 0;
     }
 
-    g_usb_port = env_int("CABLENET_USB_PORT", DEFAULT_USB_PORT);
-    g_http_port = env_int("CABLENET_HTTP_PORT", DEFAULT_HTTP_PORT);
-    g_socks_port = env_int("CABLENET_SOCKS_PORT", DEFAULT_SOCKS_PORT);
-    int dns_port = env_int("CABLENET_DNS_PORT", 53);
+    g_usb_port = env_int("TETHERBACK_USB_PORT", DEFAULT_USB_PORT);
+    g_http_port = env_int("TETHERBACK_HTTP_PORT", DEFAULT_HTTP_PORT);
+    g_socks_port = env_int("TETHERBACK_SOCKS_PORT", DEFAULT_SOCKS_PORT);
+    int dns_port = env_int("TETHERBACK_DNS_PORT", 53);
     g_action_seq = (uint64_t)time(NULL) * 1000;
-    if (getenv("CABLENET_NO_SYSTEM_PROXY") && strcmp(getenv("CABLENET_NO_SYSTEM_PROXY"), "0") != 0) {
+    if (getenv("TETHERBACK_NO_SYSTEM_PROXY") && strcmp(getenv("TETHERBACK_NO_SYSTEM_PROXY"), "0") != 0) {
         g_use_system_proxy = 0;
     }
 
-    if (g_use_system_proxy) cn_system_proxy_restore(g_state_dir);
+    if (g_use_system_proxy) tb_system_proxy_restore(g_state_dir);
     umask(0);
-    logmsg("cablenetd %s starting (usb=%d http=%d socks=%d state=%s)",
-           CN_VERSION, g_usb_port, g_http_port, g_socks_port, g_state_dir);
+    logmsg("tetherbackd %s starting (usb=%d http=%d socks=%d state=%s)",
+           TB_VERSION, g_usb_port, g_http_port, g_socks_port, g_state_dir);
 
     int usb_lfd = listen_local(g_usb_port);
     int http_lfd = listen_local(g_http_port);

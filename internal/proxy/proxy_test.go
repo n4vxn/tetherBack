@@ -24,8 +24,8 @@ import (
 
 func requireE2E(t *testing.T) {
 	t.Helper()
-	if os.Getenv("CABLENET_E2E") != "1" {
-		t.Skip("requires CABLENET_E2E=1 (pipe-based integration test)")
+	if os.Getenv("TETHERBACK_E2E") != "1" {
+		t.Skip("requires TETHERBACK_E2E=1 (pipe-based integration test)")
 	}
 }
 
@@ -142,8 +142,8 @@ func TestHTTPProxyModernize(t *testing.T) {
 	if string(body) != "brotli works" {
 		t.Fatalf("br body = %q", body)
 	}
-	if resp.Header.Get("X-CableNet") == "" {
-		t.Fatal("missing X-CableNet marker")
+	if resp.Header.Get("X-TetherBack") == "" {
+		t.Fatal("missing X-TetherBack marker")
 	}
 
 	resp = getThroughTLS(t, tc, "/zstd")

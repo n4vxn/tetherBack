@@ -1,0 +1,105 @@
+# Architecture
+
+TetherBack has two halves:
+
+- **Host (`tetherback`)** — Go binary: USB discovery, stream multiplexing,
+  HTTP/SOCKS proxying, TLS termination, content transformation, diagnostics.
+- **Device (`tetherbackd`)** — C daemon plus optional MobileSubstrate tweak:
+  configd state, local proxy listeners, DNS responder, companion actions.
+
+```text
+App / Safari / Cydia
+        │ configd proxy / reachability
+        ▼
+   tetherbackd (device) :8080 HTTP, :1080 SOCKS, :53 DNS, :62080 USB
+        │ usbmuxd / USB
+        ▼
+   tetherback (host)
+        │
+        ├── TLS 1.2/1.3 + HTTP/2 upstream
+        ├── Brotli / Zstd / gzip decoding
+        ├── WebP / AVIF → JPEG/PNG
+        └── ad/tracker blocking
+        ▼
+     the internet
+```
+
+## Host packages
+
+| Path | Responsibility |
+|---|---|
+| `cmd/tetherback` | Cobra commands, TUI, setup flow |
+| `pkg/usbmux` | Pure-Go usbmuxd client, device list, hotplug, pair records |
+| `internal/mux` | Framed stream multiplexer over one USB TCP stream |
+| `internal/proxy` | HTTP/CONNECT, SOCKS5, TLS proxy, rewrite pipeline, image pipeline |
+| `internal/app` | Shared session/proxy lifecycle used by CLI and TUI |
+| `internal/tui` | Bubble Tea dashboard |
+| `internal/ui` | USB wait spinner and terminal checks |
+| `internal/dnsproxy` | Optional DNS forwarder with AAAA suppression |
+| `internal/adblock` | Curated tracker/ad hostname list |
+| `pkg/installer` | USB SSH/AFC2 install, embedded package, lockdownd info |
+
+## Device components
+
+| Path | Responsibility |
+|---|---|
+| `device/src/tetherbackd.c` | streams, USB session, control, clipboard/deb |
+| `device/src/tetherbackd_net.c` | listeners, direct proxy fallback, DNS |
+| `device/src/tetherbackd.h` | shared C declarations |
+| `device/src/TetherBackSystemProxy.c` | configd keys, snapshot/restore |
+| `device/src/TetherBackTweak.m` | optional reachability/proxy/Wi-Fi fallback hooks |
+| `device/packaging/*.plist` | LaunchDaemon and MobileSubstrate filter |
+
+## Device network state
+
+While the host tunnel is alive, `tetherbackd` publishes:
+
+```text
+State:/Network/Global/IPv4
+State:/Network/Global/DNS
+State:/Network/Global/Proxies
+State:/Network/Service/TetherBack/IPv4
+State:/Network/Service/TetherBack/Interface
+State:/Network/Service/TetherBack/DNS
+State:/Network/Service/TetherBack/Proxies
+State:/Network/Interface/lo0/IPv4
+State:/Network/Interface/lo0/Link
+```
+
+The original values are snapshotted before modification. They are restored on:
+
+- clean host exit (SIGTERM/SIGINT or TUI quit),
+- USB socket close,
+- heartbeat timeout,
+- daemon startup after an unclean shutdown,
+- package uninstall.
+
+A watchdog re-asserts the keys if configd rewrites them while the host is
+connected.
+
+## Proxying
+
+`tetherbackd` accepts local HTTP and SOCKS5 connections and opens a stream to
+the host over the mux. The host runs the actual proxy protocol.
+
+- **Raw mode**: CONNECT and SOCKS5 are piped end-to-end, preserving TLS.
+- **TLS mode**: the host terminates TLS with a local CA, fetches upstream over
+  TLS 1.2/1.3 and HTTP/2, then rewrites the response for legacy WebKit.
+
+## Installer
+
+The host binary embeds the device package. `tetherback install` probes the
+device and tries:
+
+1. **USB SSH** — uploads `/tmp/*.deb`, runs `dpkg -i`, loads the daemon.
+2. **AFC2** — writes the package to
+   `/var/root/Media/Cydia/AutoInstall/`; requires a working lockdownd session.
+
+If neither is available, the installer reports the exact failure. A stock
+device cannot be installed this way.
+
+## Lifecycle
+
+The host is foreground-only. Closing the CLI, `q`, or `Ctrl+C` ends the mux
+session. The daemon then restores configd state so the device no longer has a
+fake proxy or online state.

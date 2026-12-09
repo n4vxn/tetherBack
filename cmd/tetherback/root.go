@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"cablenet/internal/ui"
+	"tetherback/internal/ui"
 )
 
 const version = "1.0"
@@ -14,9 +14,9 @@ const version = "1.0"
 func newRootCmd() *cobra.Command {
 	common = commonFlags{port: 62080, httpPort: 8080, socks: 1080, timeout: 10 * time.Second}
 	root := &cobra.Command{
-		Use:           "cablenet",
+		Use:           "tetherback",
 		Short:         "USB reverse tethering and web modernizer for legacy iOS",
-		Long:          "CableNet gives a jailbroken iPod touch / legacy iPhone internet over USB, with TLS modernization, compression, and image transcoding.",
+		Long:          "TetherBack gives a jailbroken legacy iOS device internet over USB, with TLS modernization, compression, and image transcoding.",
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -31,11 +31,11 @@ func newRootCmd() *cobra.Command {
 	p := root.PersistentFlags()
 	p.StringVar(&common.device, "device", "", "device UDID or usbmux device id")
 	p.StringVar(&common.udid, "udid", "", "alias for --device")
-	p.IntVar(&common.port, "port", 62080, "on-device cablenetd USB port")
+	p.IntVar(&common.port, "port", 62080, "on-device tetherbackd USB port")
 	p.IntVar(&common.httpPort, "http-port", 8080, "on-device HTTP proxy port")
 	p.IntVar(&common.socks, "socks-port", 1080, "on-device SOCKS5 port")
 	p.StringVar(&common.usbmux, "usbmux", "", "usbmuxd socket or host:port")
-	p.StringVar(&common.direct, "direct", "", "dial cablenetd directly (host:port)")
+	p.StringVar(&common.direct, "direct", "", "dial tetherbackd directly (host:port)")
 	p.DurationVar(&common.timeout, "timeout", 10*time.Second, "usbmux/connect timeout")
 	p.BoolVar(&common.verbose, "verbose", false, "verbose logging")
 
@@ -80,9 +80,9 @@ func newDevicesCmd() *cobra.Command {
 }
 
 func newInstallCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "install", Short: "Install CableNet over USB", Args: cobra.NoArgs, RunE: cmdInstall}
+	cmd := &cobra.Command{Use: "install", Short: "Install TetherBack over USB", Args: cobra.NoArgs, RunE: cmdInstall}
 	f := cmd.Flags()
-	f.String("tier", "auto", "install tier: auto, ssh, afc2, ramdisk")
+	f.String("tier", "auto", "install tier: auto, ssh, afc2")
 	f.String("ssh-password", "", "root SSH password")
 	f.String("deb", "", "local .deb (default: embedded)")
 	f.Bool("yes", false, "non-interactive")
@@ -110,7 +110,7 @@ func newDNSCmd() *cobra.Command {
 func newCACmd() *cobra.Command {
 	ca := &cobra.Command{Use: "ca", Short: "Manage the local TLS CA"}
 	exp := &cobra.Command{Use: "export", Args: cobra.NoArgs, RunE: cmdCA}
-	exp.Flags().String("dir", "cablenet-ca", "output directory")
+	exp.Flags().String("dir", "tetherback-ca", "output directory")
 	exp.Flags().String("ca-dir", "", "local CA directory")
 	ca.AddCommand(exp)
 	return ca
@@ -129,6 +129,6 @@ func newPushDebCmd() *cobra.Command {
 
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{Use: "version", Short: "Print version", Args: cobra.NoArgs, Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("cablenet", version)
+		fmt.Println("tetherback", version)
 	}}
 }

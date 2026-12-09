@@ -1,5 +1,5 @@
 // Package app owns the long-lived USB session and proxy lifecycle. Both the
-// scriptable `cablenet run` command and the interactive dashboard use it.
+// scriptable `tetherback run` command and the interactive dashboard use it.
 package app
 
 import (
@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"cablenet/internal/mux"
-	"cablenet/internal/proxy"
-	"cablenet/pkg/usbmux"
+	"tetherback/internal/mux"
+	"tetherback/internal/proxy"
+	"tetherback/pkg/usbmux"
 )
 
 type Options struct {

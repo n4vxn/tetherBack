@@ -1,5 +1,5 @@
 // Command testserver is a local upstream used by scripts/e2e_local.sh. It is
-// not part of the shipped CableNet binaries.
+// not part of the shipped TetherBack binaries.
 package main
 
 import (
@@ -44,7 +44,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, "<html><body><h1>CableNet E2E OK</h1><p>proto=%s ae=%q</p></body></html>", r.Proto, r.Header.Get("Accept-Encoding"))
+		fmt.Fprintf(w, "<html><body><h1>TetherBack E2E OK</h1><p>proto=%s ae=%q</p></body></html>", r.Proto, r.Header.Get("Accept-Encoding"))
 	})
 	mux.HandleFunc("/br", func(w http.ResponseWriter, r *http.Request) {
 		var buf bytes.Buffer

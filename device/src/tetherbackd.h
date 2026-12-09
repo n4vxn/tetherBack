@@ -1,5 +1,5 @@
-#ifndef CABLENETD_H
-#define CABLENETD_H
+#ifndef TETHERBACKD_H
+#define TETHERBACKD_H
 
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "CableNetSystemProxy.h"
+#include "TetherBackSystemProxy.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -34,7 +34,7 @@
 #define MSG_NOSIGNAL 0
 #endif
 
-#define CN_VERSION "1.0"
+#define TB_VERSION "1.0"
 #define DEFAULT_USB_PORT 62080
 #define DEFAULT_HTTP_PORT 8080
 #define DEFAULT_SOCKS_PORT 1080

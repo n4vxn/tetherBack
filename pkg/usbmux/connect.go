@@ -39,8 +39,8 @@ func (c *Client) v2Connect(deviceID uint32, port uint16) (net.Conn, error) {
 	// usbmuxd's plist protocol expects the port byte-swapped (htons).
 	req := map[string]any{
 		"MessageType":         "Connect",
-		"ClientVersionString": "cablenet 1.0",
-		"ProgName":            "cablenet",
+		"ClientVersionString": "tetherback 1.0",
+		"ProgName":            "tetherback",
 		"kLibUSBMuxVersion":   uint64(3),
 		"DeviceID":            uint64(deviceID),
 		"PortNumber":          EncodePortNumber(port),

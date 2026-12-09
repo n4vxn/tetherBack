@@ -1,12 +1,12 @@
 #!/bin/bash
-# Build the reversible CableNet .deb from build/device artifacts.
+# Build the reversible TetherBack .deb from build/device artifacts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ -x build/device/cablenetd ] || { echo "run scripts/build_device.sh first" >&2; exit 1; }
-[ -f build/device/CableNet.dylib ] || { echo "run scripts/build_device.sh first" >&2; exit 1; }
+[ -x build/device/tetherbackd ] || { echo "run scripts/build_device.sh first" >&2; exit 1; }
+[ -f build/device/TetherBack.dylib ] || { echo "run scripts/build_device.sh first" >&2; exit 1; }
 
-PKG="com.n4vxn.cablenet"
+PKG="com.n4vxn.tetherback"
 VERSION="1.0"
 ROOT="build/deb-root"
 WORK="build/deb"
@@ -15,37 +15,37 @@ rm -rf "$ROOT" "$WORK" "$DEB"
 mkdir -p "$ROOT/usr/bin" \
          "$ROOT/Library/MobileSubstrate/DynamicLibraries" \
          "$ROOT/Library/LaunchDaemons" \
-         "$ROOT/Library/CableNet" \
+         "$ROOT/Library/TetherBack" \
          "$ROOT/var/mobile/Library/Preferences" \
          "$WORK"
 
-install -m 0755 build/device/cablenetd "$ROOT/usr/bin/cablenetd"
-install -m 0755 build/device/CableNet.dylib "$ROOT/Library/MobileSubstrate/DynamicLibraries/CableNet.dylib"
-install -m 0644 build/device/CableNet.plist "$ROOT/Library/MobileSubstrate/DynamicLibraries/CableNet.plist"
-install -m 0644 build/device/com.n4vxn.cablenetd.plist "$ROOT/Library/LaunchDaemons/com.n4vxn.cablenetd.plist"
-install -m 0644 build/device/com.n4vxn.cablenet.plist "$ROOT/var/mobile/Library/Preferences/com.n4vxn.cablenet.plist"
+install -m 0755 build/device/tetherbackd "$ROOT/usr/bin/tetherbackd"
+install -m 0755 build/device/TetherBack.dylib "$ROOT/Library/MobileSubstrate/DynamicLibraries/TetherBack.dylib"
+install -m 0644 build/device/TetherBack.plist "$ROOT/Library/MobileSubstrate/DynamicLibraries/TetherBack.plist"
+install -m 0644 build/device/com.n4vxn.tetherbackd.plist "$ROOT/Library/LaunchDaemons/com.n4vxn.tetherbackd.plist"
+install -m 0644 build/device/com.n4vxn.tetherback.plist "$ROOT/var/mobile/Library/Preferences/com.n4vxn.tetherback.plist"
 
-cat > "$ROOT/Library/CableNet/README.txt" <<'EOF'
-CableNet is installed.
+cat > "$ROOT/Library/TetherBack/README.txt" <<'EOF'
+TetherBack is installed.
 
-Start the host on your Mac:   cablenet run --tls-proxy
-Then, on the iPod, install the CableNet root CA once by opening:
-    http://cablenet.test/ca.mobileconfig
+Start the host on your computer:   tetherback run --tls-proxy
+Then, on the device, install the TetherBack root CA once by opening:
+    http://tetherback.test/ca.mobileconfig
 in Safari (the host proxy serves it) and installing the profile.
 
 The daemon starts at boot. The tweak activates only while the host USB
 tunnel is alive; when unplugged, reachability and proxy settings revert.
 
-Uninstall:  dpkg -r com.n4vxn.cablenet
+Uninstall:  dpkg -r com.n4vxn.tetherback
 EOF
-chmod 0644 "$ROOT/Library/CableNet/README.txt"
+chmod 0644 "$ROOT/Library/TetherBack/README.txt"
 
 cat > "$WORK/control" <<EOF
 Package: $PKG
-Name: CableNet
+Name: TetherBack
 Version: $VERSION
 Architecture: iphoneos-arm
-Description: USB reverse-tethering and web modernizer for iPod touch 1G / iPhone OS 3.1.3.
+Description: USB reverse-tethering and web modernizer for legacy 32-bit iOS devices.
 Maintainer: n4vxn
 Author: n4vxn
 Section: Tweaks
@@ -56,32 +56,32 @@ EOF
 cat > "$WORK/postinst" <<'EOF'
 #!/bin/sh
 set -e
-mkdir -p /var/mobile/Media/CableNet
-chown mobile:mobile /var/mobile/Media/CableNet 2>/dev/null || true
-chmod 0755 /var/mobile/Media/CableNet 2>/dev/null || true
-chmod 0755 /usr/bin/cablenetd 2>/dev/null || true
-chmod 0755 /Library/MobileSubstrate/DynamicLibraries/CableNet.dylib 2>/dev/null || true
-chmod 0644 /Library/MobileSubstrate/DynamicLibraries/CableNet.plist 2>/dev/null || true
-chmod 0644 /Library/LaunchDaemons/com.n4vxn.cablenetd.plist 2>/dev/null || true
+mkdir -p /var/mobile/Media/TetherBack
+chown mobile:mobile /var/mobile/Media/TetherBack 2>/dev/null || true
+chmod 0755 /var/mobile/Media/TetherBack 2>/dev/null || true
+chmod 0755 /usr/bin/tetherbackd 2>/dev/null || true
+chmod 0755 /Library/MobileSubstrate/DynamicLibraries/TetherBack.dylib 2>/dev/null || true
+chmod 0644 /Library/MobileSubstrate/DynamicLibraries/TetherBack.plist 2>/dev/null || true
+chmod 0644 /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist 2>/dev/null || true
 
-# apt7-lib on 3.1.3 gets its proxy from configd (cablenetd writes it), but
+# apt7-lib on 3.1.3 gets its proxy from configd (tetherbackd writes it), but
 # apt7-ssl / libcurl methods still honor apt.conf.d.
 mkdir -p /etc/apt/apt.conf.d 2>/dev/null || true
-cat > /etc/apt/apt.conf.d/99cablenet <<'APT'
+cat > /etc/apt/apt.conf.d/99tetherback <<'APT'
 Acquire::http::Proxy "http://127.0.0.1:8080";
 Acquire::https::Proxy "http://127.0.0.1:8080";
 Acquire::http::Timeout "30";
 Acquire::https::Timeout "30";
 APT
-chmod 0644 /etc/apt/apt.conf.d/99cablenet 2>/dev/null || true
+chmod 0644 /etc/apt/apt.conf.d/99tetherback 2>/dev/null || true
 
 if command -v launchctl >/dev/null 2>&1; then
-  launchctl unload -w /Library/LaunchDaemons/com.n4vxn.cablenetd.plist >/dev/null 2>&1 || true
-  launchctl load   -w /Library/LaunchDaemons/com.n4vxn.cablenetd.plist >/dev/null 2>&1 || true
+  launchctl unload -w /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist >/dev/null 2>&1 || true
+  launchctl load   -w /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist >/dev/null 2>&1 || true
 fi
 
-echo "CableNet installed."
-echo "Start the host with: cablenet run --tls-proxy"
+echo "TetherBack installed."
+echo "Start the host with: tetherback run --tls-proxy"
 echo "Respringing to load the tweak..."
 killall SpringBoard >/dev/null 2>&1 || true
 exit 0
@@ -92,14 +92,14 @@ cat > "$WORK/prerm" <<'EOF'
 #!/bin/sh
 [ "$1" = "upgrade" ] && exit 0
 if command -v launchctl >/dev/null 2>&1; then
-  launchctl unload -w /Library/LaunchDaemons/com.n4vxn.cablenetd.plist >/dev/null 2>&1 || true
+  launchctl unload -w /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist >/dev/null 2>&1 || true
 fi
-killall cablenetd >/dev/null 2>&1 || true
+killall tetherbackd >/dev/null 2>&1 || true
 sleep 1
-/usr/bin/cablenetd --restore >/dev/null 2>&1 || true
-rm -f /etc/apt/apt.conf.d/99cablenet
-rm -f /var/mobile/Media/CableNet/active
-rm -f /var/mobile/Media/CableNet/action
+/usr/bin/tetherbackd --restore >/dev/null 2>&1 || true
+rm -f /etc/apt/apt.conf.d/99tetherback
+rm -f /var/mobile/Media/TetherBack/active
+rm -f /var/mobile/Media/TetherBack/action
 exit 0
 EOF
 chmod 0755 "$WORK/prerm"
@@ -107,9 +107,9 @@ chmod 0755 "$WORK/prerm"
 cat > "$WORK/postrm" <<'EOF'
 #!/bin/sh
 [ "$1" = "upgrade" ] && exit 0
-rm -f /etc/apt/apt.conf.d/99cablenet
-rm -rf /var/mobile/Media/CableNet
-rm -f /etc/ssl/certs/cablenet-ca.crt
+rm -f /etc/apt/apt.conf.d/99tetherback
+rm -rf /var/mobile/Media/TetherBack
+rm -f /etc/ssl/certs/tetherback-ca.crt
 killall SpringBoard >/dev/null 2>&1 || true
 exit 0
 EOF

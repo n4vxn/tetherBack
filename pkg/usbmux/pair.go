@@ -12,8 +12,8 @@ func (c *Client) PairRecord(udid string) ([]byte, error) {
 	defer conn.Close()
 	req := map[string]any{
 		"MessageType":         "ReadPairRecord",
-		"ClientVersionString": "cablenet 1.0",
-		"ProgName":            "cablenet",
+		"ClientVersionString": "tetherback 1.0",
+		"ProgName":            "tetherback",
 		"kLibUSBMuxVersion":   uint64(3),
 		"PairRecordID":        udid,
 	}

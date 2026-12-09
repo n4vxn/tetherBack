@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cablenet/internal/mux"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tetherback/internal/mux"
 	"time"
 
 	"github.com/spf13/cobra"

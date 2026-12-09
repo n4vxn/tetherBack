@@ -1,14 +1,14 @@
 package main
 
 import (
-	"cablenet/internal/adblock"
-	"cablenet/pkg/dnsproxy"
 	"context"
 	"fmt"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"tetherback/internal/adblock"
+	"tetherback/pkg/dnsproxy"
 
 	"github.com/spf13/cobra"
 )

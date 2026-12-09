@@ -4,16 +4,16 @@ import (
 	"strings"
 	"testing"
 
-	"cablenet/internal/app"
+	"tetherback/internal/app"
 )
 
 func TestViewRendersTabsAndCards(t *testing.T) {
 	a := app.New(app.Options{})
-	m := New(Options{App: a, CAURL: "http://cablenet.test/ca.mobileconfig"})
+	m := New(Options{App: a, CAURL: "http://tetherback.test/ca.mobileconfig"})
 	m.width, m.height = 100, 30
 	m.viewport.Width, m.viewport.Height = 98, 20
 	out := m.View()
-	for _, want := range []string{"CABLENET", "Main", "Doctor", "Traffic", "Devices", "USB & PORTS"} {
+	for _, want := range []string{"TETHERBACK", "Main", "Doctor", "Traffic", "Devices", "USB & PORTS"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("view missing %q:\n%s", want, out)
 		}

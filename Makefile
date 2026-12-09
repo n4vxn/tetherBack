@@ -6,7 +6,7 @@ all: host
 
 host:
 	mkdir -p build
-	go build -o build/cablenet ./cmd/cablenet
+	go build -o build/tetherback ./cmd/tetherback
 
 test:
 	go test ./...

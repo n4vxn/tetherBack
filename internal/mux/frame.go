@@ -1,5 +1,5 @@
 // Package mux implements the small stream multiplexer used between the Go host
-// and the on-device cablenetd daemon over a single usbmuxd TCP stream.
+// and the on-device tetherbackd daemon over a single usbmuxd TCP stream.
 //
 // The wire format is deliberately simple so the device side can be a few
 // hundred lines of portable C:

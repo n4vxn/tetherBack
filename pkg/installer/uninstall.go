@@ -19,7 +19,7 @@ func Uninstall(ctx context.Context, opts Options) error {
 		return fmt.Errorf("uninstall requires USB SSH: %w", err)
 	}
 	defer t.Close()
-	out, err := t.run(ctx, "dpkg -r com.n4vxn.cablenet")
+	out, err := t.run(ctx, "dpkg -r com.n4vxn.tetherback")
 	if err != nil {
 		return fmt.Errorf("dpkg -r failed: %s", strings.TrimSpace(out))
 	}

@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.n4vxn.cablenetd</string>
+	<string>com.n4vxn.tetherbackd</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/bin/cablenetd</string>
+		<string>/usr/bin/tetherbackd</string>
 	</array>
 	<key>EnvironmentVariables</key>
 	<dict>
-		<key>CABLENET_STATE_DIR</key>
-		<string>/var/mobile/Media/CableNet</string>
+		<key>TETHERBACK_STATE_DIR</key>
+		<string>/var/mobile/Media/TetherBack</string>
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
@@ -20,8 +20,8 @@
 	<key>ThrottleInterval</key>
 	<integer>5</integer>
 	<key>StandardOutPath</key>
-	<string>/var/mobile/Media/CableNet/cablenetd.out</string>
+	<string>/var/mobile/Media/TetherBack/tetherbackd.out</string>
 	<key>StandardErrorPath</key>
-	<string>/var/mobile/Media/CableNet/cablenetd.err</string>
+	<string>/var/mobile/Media/TetherBack/tetherbackd.err</string>
 </dict>
 </plist>

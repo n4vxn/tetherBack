@@ -14,9 +14,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"cablenet/internal/app"
-	"cablenet/pkg/installer"
-	"cablenet/pkg/usbmux"
+	"tetherback/internal/app"
+	"tetherback/pkg/installer"
+	"tetherback/pkg/usbmux"
 )
 
 type Options struct {
@@ -90,7 +90,7 @@ func (m *Model) mainItems() []overviewItem {
 		}},
 		{"Sync clipboard", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
 		{"Show CA profile URL", func(m *Model) tea.Cmd { m.toast = m.opts.CAURL; return nil }},
-		{"Uninstall CableNet", func(m *Model) tea.Cmd { return m.act("uninstall") }},
+		{"Uninstall TetherBack", func(m *Model) tea.Cmd { return m.act("uninstall") }},
 	}
 }
 
@@ -228,7 +228,7 @@ func (m *Model) startInput(kind string) {
 	m.inputFor = kind
 	m.input.SetValue("")
 	m.input.Focus()
-	m.input.Placeholder = "text for the iPod clipboard"
+	m.input.Placeholder = "text for the device clipboard"
 }
 
 func (m *Model) sendInput(kind, text string) tea.Cmd {
@@ -311,7 +311,7 @@ func (m *Model) runDoctor() tea.Cmd {
 			lines = append(lines, failStyle.Render("[fail] proxy: port 8080 unavailable"))
 		} else {
 			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-			fmt.Fprintf(conn, "GET http://cablenet.test/ HTTP/1.1\r\nHost: cablenet.test\r\nConnection: close\r\n\r\n")
+			fmt.Fprintf(conn, "GET http://tetherback.test/ HTTP/1.1\r\nHost: tetherback.test\r\nConnection: close\r\n\r\n")
 			body, _ := io.ReadAll(io.LimitReader(conn, 32<<10))
 			conn.Close()
 			if strings.Contains(string(body), "200 OK") {
@@ -343,7 +343,7 @@ func (m Model) View() string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s\n\n", titleStyle.Render("CABLENET"), m.headerText())
+	fmt.Fprintf(&b, "%s  %s\n\n", titleStyle.Render("TETHERBACK"), m.headerText())
 	for i, t := range tabs {
 		if i == m.tab {
 			b.WriteString(tabActive.Render(t))
@@ -379,7 +379,7 @@ func (m Model) View() string {
 }
 
 func (m Model) headerText() string {
-	prefix := fmt.Sprintf("CABLENET  %s", m.opts.Device.Model())
+	prefix := fmt.Sprintf("TETHERBACK  %s", m.opts.Device.Model())
 	if !m.status.Connected {
 		prefix = fmt.Sprintf("○ RECONNECTING  %s", m.opts.Device.Model())
 	}

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build cablenetd and CableNet.dylib for iPhone OS 3.1.3 (fat armv6 + armv7).
+# Build tetherbackd and TetherBack.dylib for iPhone OS 3.1.3 (fat armv6 + armv7).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 find_sdk() {
   local candidates=(
-    "${CABLENET_SDK:-}"
+    "${TETHERBACK_SDK:-}"
     "${IPC_SDK:-}"
     "work/sdk/iPhoneOS3.1.3.sdk"
     "../ipod-exp/work/sdk/iPhoneOS3.1.3.sdk"
@@ -18,10 +18,10 @@ find_sdk() {
 }
 
 SDK="$(find_sdk)" || {
-  echo "error: iPhoneOS 3.1.3 SDK not found; set CABLENET_SDK" >&2
+  echo "error: iPhoneOS 3.1.3 SDK not found; set TETHERBACK_SDK" >&2
   exit 1
 }
-ARCHS="${CABLENET_ARCHS:-armv6 armv7}"
+ARCHS="${TETHERBACK_ARCHS:-armv6 armv7}"
 OUT="build/device"
 OBJ="$OUT/obj"
 rm -rf "$OBJ" "$OUT"
@@ -39,39 +39,39 @@ for ARCH in $ARCHS; do
   echo "== compiling $ARCH"
   TARGET="$ARCH-apple-darwin9"
   clang -target "$TARGET" "${COMMON_CFLAGS[@]}" -std=gnu99 -pthread \
-    device/src/cablenetd.c device/src/cablenetd_net.c device/src/CableNetSystemProxy.c \
-    -o "$OBJ/cablenetd-$ARCH" \
+    device/src/tetherbackd.c device/src/tetherbackd_net.c device/src/TetherBackSystemProxy.c \
+    -o "$OBJ/tetherbackd-$ARCH" \
     -framework CoreFoundation -framework SystemConfiguration -lSystem
 
   clang -target "$TARGET" "${COMMON_CFLAGS[@]}" -fno-objc-arc -fobjc-runtime=macosx-10.5 \
-    -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/CableNet.dylib \
+    -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/TetherBack.dylib \
     -Wl,-undefined,dynamic_lookup \
-    device/src/CableNetTweak.m \
-    -o "$OBJ/CableNet-$ARCH.dylib" \
+    device/src/TetherBackTweak.m \
+    -o "$OBJ/TetherBack-$ARCH.dylib" \
     -framework Foundation -framework UIKit -framework SystemConfiguration \
     -framework CFNetwork -lSystem
 
-  DAEMON_SLICES+=("$OBJ/cablenetd-$ARCH")
-  TWEAK_SLICES+=("$OBJ/CableNet-$ARCH.dylib")
+  DAEMON_SLICES+=("$OBJ/tetherbackd-$ARCH")
+  TWEAK_SLICES+=("$OBJ/TetherBack-$ARCH.dylib")
 done
 
-lipo -create "${DAEMON_SLICES[@]}" -output "$OUT/cablenetd"
-lipo -create "${TWEAK_SLICES[@]}" -output "$OUT/CableNet.dylib"
+lipo -create "${DAEMON_SLICES[@]}" -output "$OUT/tetherbackd"
+lipo -create "${TWEAK_SLICES[@]}" -output "$OUT/TetherBack.dylib"
 
 if command -v ldid >/dev/null 2>&1; then
   echo "== signing"
-  ldid -S "$OUT/cablenetd" || true
-  ldid -S "$OUT/CableNet.dylib" || true
+  ldid -S "$OUT/tetherbackd" || true
+  ldid -S "$OUT/TetherBack.dylib" || true
 else
   echo "note: ldid not found; binaries are unsigned" >&2
 fi
 
-cp device/packaging/CableNet.plist "$OUT/CableNet.plist"
-cp device/packaging/com.n4vxn.cablenetd.plist "$OUT/com.n4vxn.cablenetd.plist"
-cp device/packaging/com.n4vxn.cablenet.plist "$OUT/com.n4vxn.cablenet.plist"
+cp device/packaging/TetherBack.plist "$OUT/TetherBack.plist"
+cp device/packaging/com.n4vxn.tetherbackd.plist "$OUT/com.n4vxn.tetherbackd.plist"
+cp device/packaging/com.n4vxn.tetherback.plist "$OUT/com.n4vxn.tetherback.plist"
 
 echo "== built"
-file "$OUT/cablenetd" "$OUT/CableNet.dylib"
-lipo -info "$OUT/cablenetd"
-lipo -info "$OUT/CableNet.dylib"
-otool -L "$OUT/cablenetd"
+file "$OUT/tetherbackd" "$OUT/TetherBack.dylib"
+lipo -info "$OUT/tetherbackd"
+lipo -info "$OUT/TetherBack.dylib"
+otool -L "$OUT/tetherbackd"

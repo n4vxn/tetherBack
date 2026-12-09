@@ -1,4 +1,4 @@
-#include "cablenetd.h"
+#include "tetherbackd.h"
 
 static void dns_handle_packet(int fd) {
     uint8_t q[1500];

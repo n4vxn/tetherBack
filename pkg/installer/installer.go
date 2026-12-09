@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 
-	"cablenet/pkg/usbmux"
+	"tetherback/pkg/usbmux"
 )
 
 // Options configures a USB-only installation.
 type Options struct {
 	UDID           string
 	Password       string
-	Tier           string // auto, ssh, ramdisk, afc2
+	Tier           string // auto, ssh, afc2
 	Deb            []byte
 	DebName        string
 	Yes            bool
@@ -46,7 +46,7 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		return Result{}, errors.New("no .deb payload")
 	}
 	if opts.DebName == "" {
-		opts.DebName = "cablenet.deb"
+		opts.DebName = "tetherback.deb"
 	}
 	mux := usbmux.New()
 	dev, err := mux.Find(opts.UDID, false)
@@ -87,17 +87,6 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		return res, fmt.Errorf("USB SSH failed (%v) and AFC2 install failed (%v)", err, afcErr)
 	case "afc2":
 		return installViaAFC2(ctx, mux, dev, opts)
-	case "ramdisk":
-		t, err := dialSSH(ctx, mux, dev.ID, opts)
-		if err != nil {
-			return res, err
-		}
-		defer t.Close()
-		if err := installRamdisk(ctx, t, opts); err != nil {
-			return res, err
-		}
-		res.Tier, res.Mode = "ssh", "ramdisk"
-		return res, nil
 	default:
 		return res, fmt.Errorf("unsupported install tier %q", opts.Tier)
 	}

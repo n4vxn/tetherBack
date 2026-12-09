@@ -1,7 +1,7 @@
 /*
- * CableNet.dylib - MobileSubstrate tweak for iPhone OS 3.1.3
+ * TetherBack.dylib - MobileSubstrate tweak for iPhone OS 3.1.3
  *
- * When cablenetd has an active USB tunnel, this tweak:
+ * When tetherbackd has an active USB tunnel, this tweak:
  *   1. reports the network as reachable to SCNetworkReachability clients;
  *   2. points CFNetwork / NSURLConnection / Safari at the local HTTP proxy;
  *   3. presents a Wi-Fi-like association for apps that require Wi-Fi;
@@ -30,7 +30,7 @@ typedef void (*MSHookFunction_t)(void *symbol, void *replace, void **result);
 static MSHookFunction_t g_MSHookFunction = NULL;
 static Boolean g_enabled = true;
 static int g_proxyPort = 8080;
-static const char *kStateDir = "/var/mobile/Media/CableNet";
+static const char *kStateDir = "/var/mobile/Media/TetherBack";
 static char g_activePath[512];
 static char g_actionPath[512];
 static char g_logPath[512];
@@ -44,10 +44,10 @@ static volatile time_t g_lastActiveCheck = 0;
 /* iPhone OS 3.1.3 / armv6 private symbols. These are local symbols in the
  * shipped dylibs, so dlsym cannot find them; resolve the image and add the
  * verified offsets. Thumb functions carry the low bit in the call address. */
-#define CN_CF_PRIVATE_OFFSET 0xcc18
-#define CN_SC_PRIVATE_OFFSET 0x17c28
+#define TB_CF_PRIVATE_OFFSET 0xcc18
+#define TB_SC_PRIVATE_OFFSET 0x17c28
 
-static void *cn_image_base(const char *needle) {
+static void *tb_image_base(const char *needle) {
     uint32_t count = _dyld_image_count();
     for (uint32_t i = 0; i < count; i++) {
         const char *name = _dyld_get_image_name(i);
@@ -58,7 +58,7 @@ static void *cn_image_base(const char *needle) {
     return NULL;
 }
 
-static int cn_private_offsets_ok(void) {
+static int tb_private_offsets_ok(void) {
     struct utsname u;
     if (uname(&u) != 0) return 0;
     /* Darwin 9.x == iPhone OS 3.x. */
@@ -71,7 +71,7 @@ static int cn_private_offsets_ok(void) {
     return 1;
 }
 
-static void cnlog(NSString *fmt, ...) {
+static void tblog(NSString *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
@@ -89,8 +89,8 @@ static void cnlog(NSString *fmt, ...) {
     [msg release];
 }
 
-static void cn_read_prefs(void) {
-    CFStringRef app = CFSTR("com.n4vxn.cablenet");
+static void tb_read_prefs(void) {
+    CFStringRef app = CFSTR("com.n4vxn.tetherback");
     CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("Enabled"), app);
     if (v) {
         g_enabled = (CFGetTypeID(v) == CFBooleanGetTypeID()) ? CFBooleanGetValue(v) : true;
@@ -107,7 +107,7 @@ static void cn_read_prefs(void) {
     }
 }
 
-static int cn_active(void) {
+static int tb_active(void) {
     if (!g_enabled) return 0;
     time_t now = time(NULL);
     if (now - g_lastActiveCheck < 1 && now >= g_lastActiveCheck) {
@@ -123,7 +123,7 @@ static int cn_active(void) {
     return active;
 }
 
-static CFMutableDictionaryRef cn_build_proxy_dict(void) {
+static CFMutableDictionaryRef tb_build_proxy_dict(void) {
     CFMutableDictionaryRef d = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
         &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     if (!d) return NULL;
@@ -158,11 +158,11 @@ static CFMutableDictionaryRef cn_build_proxy_dict(void) {
     return d;
 }
 
-static CFDictionaryRef cn_proxy_settings(void) {
+static CFDictionaryRef tb_proxy_settings(void) {
     CFDictionaryRef out = NULL;
     pthread_mutex_lock(&g_proxyLock);
     if (!g_proxyDict) {
-        g_proxyDict = cn_build_proxy_dict();
+        g_proxyDict = tb_build_proxy_dict();
     }
     if (g_proxyDict) {
         out = (CFDictionaryRef)CFRetain(g_proxyDict);
@@ -179,7 +179,7 @@ static Boolean (*orig_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabili
 static Boolean (*orig_private_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabilityFlags *);
 
 static Boolean hook_reach_flags(SCNetworkReachabilityRef target, SCNetworkReachabilityFlags *flags) {
-    if (cn_active() && flags) {
+    if (tb_active() && flags) {
         *flags = kSCNetworkReachabilityFlagsReachable;
         return true;
     }
@@ -187,7 +187,7 @@ static Boolean hook_reach_flags(SCNetworkReachabilityRef target, SCNetworkReacha
 }
 
 static Boolean hook_private_reach_flags(SCNetworkReachabilityRef target, SCNetworkReachabilityFlags *flags) {
-    if (cn_active() && flags) {
+    if (tb_active() && flags) {
         *flags = kSCNetworkReachabilityFlagsReachable;
         return true;
     }
@@ -196,8 +196,8 @@ static Boolean hook_private_reach_flags(SCNetworkReachabilityRef target, SCNetwo
 
 static CFDictionaryRef (*orig_copy_proxies)(SCDynamicStoreRef);
 static CFDictionaryRef hook_copy_proxies(SCDynamicStoreRef store) {
-    if (cn_active()) {
-        CFDictionaryRef d = cn_proxy_settings();
+    if (tb_active()) {
+        CFDictionaryRef d = tb_proxy_settings();
         if (d) return d;
     }
     return orig_copy_proxies ? orig_copy_proxies(store) : NULL;
@@ -206,15 +206,15 @@ static CFDictionaryRef hook_copy_proxies(SCDynamicStoreRef store) {
 static CFDictionaryRef (*orig_cf_proxy_public)(void);
 static CFDictionaryRef (*orig_cf_proxy_private)(void);
 static CFDictionaryRef hook_cf_proxy_public(void) {
-    if (cn_active()) {
-        CFDictionaryRef d = cn_proxy_settings();
+    if (tb_active()) {
+        CFDictionaryRef d = tb_proxy_settings();
         if (d) return d;
     }
     return orig_cf_proxy_public ? orig_cf_proxy_public() : NULL;
 }
 static CFDictionaryRef hook_cf_proxy_private(void) {
-    if (cn_active()) {
-        CFDictionaryRef d = cn_proxy_settings();
+    if (tb_active()) {
+        CFDictionaryRef d = tb_proxy_settings();
         if (d) return d;
     }
     return orig_cf_proxy_private ? orig_cf_proxy_private() : NULL;
@@ -222,7 +222,7 @@ static CFDictionaryRef hook_cf_proxy_private(void) {
 
 static CFArrayRef (*orig_cf_proxies_for_url)(CFURLRef, CFDictionaryRef);
 static CFArrayRef hook_cf_proxies_for_url(CFURLRef url, CFDictionaryRef settings) {
-    if (!url || !cn_active()) {
+    if (!url || !tb_active()) {
         return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
     }
     CFStringRef scheme = CFURLCopyScheme(url);
@@ -270,25 +270,25 @@ static CFArrayRef hook_cf_proxies_for_url(CFURLRef url, CFDictionaryRef settings
 typedef CFArrayRef (*CNCopySupportedInterfaces_t)(void);
 typedef CFDictionaryRef (*CNCopyCurrentNetworkInfo_t)(CFStringRef);
 
-static CNCopySupportedInterfaces_t orig_cn_supported = NULL;
-static CNCopyCurrentNetworkInfo_t orig_cn_current = NULL;
+static CNCopySupportedInterfaces_t orig_tb_supported = NULL;
+static CNCopyCurrentNetworkInfo_t orig_tb_current = NULL;
 
-static CFArrayRef hook_cn_supported(void) {
-    if (cn_active()) {
+static CFArrayRef hook_tb_supported(void) {
+    if (tb_active()) {
         const void *v = CFSTR("en0");
         return CFArrayCreate(kCFAllocatorDefault, &v, 1, &kCFTypeArrayCallBacks);
     }
-    return orig_cn_supported ? orig_cn_supported() : NULL;
+    return orig_tb_supported ? orig_tb_supported() : NULL;
 }
 
-static CFDictionaryRef hook_cn_current(CFStringRef ifname) {
-    if (cn_active() && ifname && CFStringCompare(ifname, CFSTR("en0"), 0) == kCFCompareEqualTo) {
+static CFDictionaryRef hook_tb_current(CFStringRef ifname) {
+    if (tb_active() && ifname && CFStringCompare(ifname, CFSTR("en0"), 0) == kCFCompareEqualTo) {
         const void *keys[] = { CFSTR("SSID"), CFSTR("BSSID"), CFSTR("SSIDDATA") };
-        const void *vals[] = { CFSTR("CableNet"), CFSTR("00:11:22:33:44:55"), CFSTR("CableNet") };
+        const void *vals[] = { CFSTR("TetherBack"), CFSTR("00:11:22:33:44:55"), CFSTR("TetherBack") };
         return CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 3,
             &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     }
-    return orig_cn_current ? orig_cn_current(ifname) : NULL;
+    return orig_tb_current ? orig_tb_current(ifname) : NULL;
 }
 
 static IMP orig_wifi_enabled = NULL;
@@ -298,31 +298,31 @@ static IMP orig_wifi_name = NULL;
 static IMP orig_wifi_bars = NULL;
 
 static BOOL hook_wifi_enabled(id self, SEL _cmd) {
-    if (cn_active()) return YES;
+    if (tb_active()) return YES;
     return orig_wifi_enabled ? ((BOOL (*)(id, SEL))orig_wifi_enabled)(self, _cmd) : NO;
 }
 
 static BOOL hook_wifi_associated(id self, SEL _cmd) {
-    if (cn_active()) return YES;
+    if (tb_active()) return YES;
     return orig_wifi_associated ? ((BOOL (*)(id, SEL))orig_wifi_associated)(self, _cmd) : NO;
 }
 
 static BOOL hook_wifi_powering(id self, SEL _cmd) {
-    if (cn_active()) return NO;
+    if (tb_active()) return NO;
     return orig_wifi_powering ? ((BOOL (*)(id, SEL))orig_wifi_powering)(self, _cmd) : NO;
 }
 
 static id hook_wifi_name(id self, SEL _cmd) {
-    if (cn_active()) return @"CableNet";
+    if (tb_active()) return @"TetherBack";
     return orig_wifi_name ? ((id (*)(id, SEL))orig_wifi_name)(self, _cmd) : nil;
 }
 
 static int hook_wifi_bars(id self, SEL _cmd) {
-    if (cn_active()) return 3;
+    if (tb_active()) return 3;
     return orig_wifi_bars ? ((int (*)(id, SEL))orig_wifi_bars)(self, _cmd) : 0;
 }
 
-static void cn_swizzle(Class cls, const char *name, IMP replacement, IMP *original) {
+static void tb_swizzle(Class cls, const char *name, IMP replacement, IMP *original) {
     if (!cls) return;
     Method m = class_getInstanceMethod(cls, sel_registerName(name));
     if (!m) return;
@@ -330,27 +330,27 @@ static void cn_swizzle(Class cls, const char *name, IMP replacement, IMP *origin
     method_setImplementation(m, replacement);
 }
 
-static void cn_wifi_hooks(void) {
+static void tb_wifi_hooks(void) {
     void *cn = dlopen("/System/Library/Frameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY | RTLD_GLOBAL);
     if (cn) {
-        orig_cn_supported = (CNCopySupportedInterfaces_t)dlsym(cn, "CNCopySupportedInterfaces");
-        orig_cn_current = (CNCopyCurrentNetworkInfo_t)dlsym(cn, "CNCopyCurrentNetworkInfo");
-        if (orig_cn_supported && g_MSHookFunction) {
-            g_MSHookFunction((void *)orig_cn_supported, (void *)hook_cn_supported, (void **)&orig_cn_supported);
+        orig_tb_supported = (CNCopySupportedInterfaces_t)dlsym(cn, "CNCopySupportedInterfaces");
+        orig_tb_current = (CNCopyCurrentNetworkInfo_t)dlsym(cn, "CNCopyCurrentNetworkInfo");
+        if (orig_tb_supported && g_MSHookFunction) {
+            g_MSHookFunction((void *)orig_tb_supported, (void *)hook_tb_supported, (void **)&orig_tb_supported);
         }
-        if (orig_cn_current && g_MSHookFunction) {
-            g_MSHookFunction((void *)orig_cn_current, (void *)hook_cn_current, (void **)&orig_cn_current);
+        if (orig_tb_current && g_MSHookFunction) {
+            g_MSHookFunction((void *)orig_tb_current, (void *)hook_tb_current, (void **)&orig_tb_current);
         }
     }
     Class wifi = NSClassFromString(@"SBWiFiManager");
     if (wifi) {
-        cn_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
-        cn_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
-        cn_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering);
-        cn_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering);
-        cn_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
-        cn_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name);
-        cn_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
+        tb_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
+        tb_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
+        tb_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering);
+        tb_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering);
+        tb_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
+        tb_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name);
+        tb_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
     }
 }
 
@@ -358,14 +358,14 @@ static void cn_wifi_hooks(void) {
 /* SpringBoard action bridge                                            */
 /* ------------------------------------------------------------------ */
 
-@interface CableNetActions : NSObject {
+@interface TetherBackActions : NSObject {
     unsigned long long _lastSeq;
 }
 - (void)poll;
 - (void)perform:(NSDictionary *)action;
 @end
 
-@implementation CableNetActions
+@implementation TetherBackActions
 
 - (id)init {
     self = [super init];
@@ -412,7 +412,7 @@ static void cn_wifi_hooks(void) {
     NSString *kind = [action objectForKey:@"kind"];
     NSString *value = [action objectForKey:@"value"];
     if ([kind isEqualToString:@"CLIPBOARD"]) {
-        cnlog(@"setting clipboard (%lu chars)", (unsigned long)[value length]);
+        tblog(@"setting clipboard (%lu chars)", (unsigned long)[value length]);
         [[UIPasteboard generalPasteboard] setString:value];
     }
 }
@@ -424,7 +424,7 @@ static void cn_wifi_hooks(void) {
 
 static int g_hooks_installed = 0;
 
-static int cn_find_mshook(void) {
+static int tb_find_mshook(void) {
     if (g_MSHookFunction) return 1;
     g_MSHookFunction = (MSHookFunction_t)dlsym(RTLD_DEFAULT, "MSHookFunction");
     if (!g_MSHookFunction) {
@@ -436,7 +436,7 @@ static int cn_find_mshook(void) {
     return g_MSHookFunction != NULL;
 }
 
-static void cn_install_hooks(void) {
+static void tb_install_hooks(void) {
     if (g_hooks_installed || !g_MSHookFunction) return;
     g_hooks_installed = 1;
 
@@ -444,13 +444,13 @@ static void cn_install_hooks(void) {
     if (reach) {
         g_MSHookFunction(reach, (void *)hook_reach_flags, (void **)&orig_reach_flags);
     } else {
-        cnlog(@"SCNetworkReachabilityGetFlags not found");
+        tblog(@"SCNetworkReachabilityGetFlags not found");
     }
     void *privReach = NULL;
-    if (cn_private_offsets_ok()) {
-        void *scImage = cn_image_base("SystemConfiguration.framework/SystemConfiguration");
+    if (tb_private_offsets_ok()) {
+        void *scImage = tb_image_base("SystemConfiguration.framework/SystemConfiguration");
         if (scImage) {
-            privReach = (void *)((uintptr_t)scImage + CN_SC_PRIVATE_OFFSET);
+            privReach = (void *)((uintptr_t)scImage + TB_SC_PRIVATE_OFFSET);
         }
     }
     if (!privReach) {
@@ -469,11 +469,11 @@ static void cn_install_hooks(void) {
         g_MSHookFunction(cfSettings, (void *)hook_cf_proxy_public, (void **)&orig_cf_proxy_public);
     }
     void *cfPrivate = NULL;
-    if (cn_private_offsets_ok()) {
-        void *cfImage = cn_image_base("CFNetwork.framework/CFNetwork");
+    if (tb_private_offsets_ok()) {
+        void *cfImage = tb_image_base("CFNetwork.framework/CFNetwork");
         if (cfImage) {
             /* Thumb function: bit 0 of the call address is set. */
-            cfPrivate = (void *)((uintptr_t)cfImage + CN_CF_PRIVATE_OFFSET + 1);
+            cfPrivate = (void *)((uintptr_t)cfImage + TB_CF_PRIVATE_OFFSET + 1);
         }
     }
     if (!cfPrivate) {
@@ -482,53 +482,53 @@ static void cn_install_hooks(void) {
     if (cfPrivate) {
         g_MSHookFunction(cfPrivate, (void *)hook_cf_proxy_private, (void **)&orig_cf_proxy_private);
     } else {
-        cnlog(@"private CFNetwork proxy symbol unavailable");
+        tblog(@"private CFNetwork proxy symbol unavailable");
     }
     void *cfForURL = dlsym(RTLD_DEFAULT, "CFNetworkCopyProxiesForURL");
     if (cfForURL) {
         g_MSHookFunction(cfForURL, (void *)hook_cf_proxies_for_url, (void **)&orig_cf_proxies_for_url);
     } else {
-        cnlog(@"CFNetworkCopyProxiesForURL not found");
+        tblog(@"CFNetworkCopyProxiesForURL not found");
     }
-    cn_wifi_hooks();
-    cnlog(@"hooks installed");
+    tb_wifi_hooks();
+    tblog(@"hooks installed");
 }
 
-static void *cn_bootstrap_thread(void *arg) {
+static void *tb_bootstrap_thread(void *arg) {
     (void)arg;
     for (int i = 0; i < 150; i++) {
-        if (!g_hooks_installed && cn_find_mshook()) {
-            cn_install_hooks();
+        if (!g_hooks_installed && tb_find_mshook()) {
+            tb_install_hooks();
             return NULL;
         }
         usleep(100000);
     }
-    cnlog(@"MSHookFunction still unavailable; tweak inactive");
+    tblog(@"MSHookFunction still unavailable; tweak inactive");
     return NULL;
 }
 
 __attribute__((constructor))
-static void CableNetInit(void) {
+static void TetherBackInit(void) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     snprintf(g_activePath, sizeof(g_activePath), "%s/active", kStateDir);
     snprintf(g_actionPath, sizeof(g_actionPath), "%s/action", kStateDir);
     snprintf(g_logPath, sizeof(g_logPath), "%s/tweak.log", kStateDir);
 
-    cn_read_prefs();
+    tb_read_prefs();
     NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundle isEqualToString:@"com.apple.springboard"]) {
-        [[[CableNetActions alloc] init] autorelease];
+        [[[TetherBackActions alloc] init] autorelease];
     }
-    if (cn_find_mshook()) {
-        cn_install_hooks();
+    if (tb_find_mshook()) {
+        tb_install_hooks();
     } else {
         /* Substrate may finish initializing after this constructor on very old
          * iOS releases. Retry briefly on a background thread. */
         pthread_t t;
-        if (pthread_create(&t, NULL, cn_bootstrap_thread, NULL) == 0) {
+        if (pthread_create(&t, NULL, tb_bootstrap_thread, NULL) == 0) {
             pthread_detach(t);
         }
     }
-    cnlog(@"loaded in %@ (port %d, enabled=%d, hookfn=%d)", bundle, g_proxyPort, g_enabled, g_MSHookFunction != NULL);
+    tblog(@"loaded in %@ (port %d, enabled=%d, hookfn=%d)", bundle, g_proxyPort, g_enabled, g_MSHookFunction != NULL);
     [pool drain];
 }

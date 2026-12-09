@@ -8,37 +8,37 @@ import (
 	"strings"
 )
 
-func isCableNetHost(hostport string) bool {
+func isTetherBackHost(hostport string) bool {
 	h := hostport
 	if host, _, err := net.SplitHostPort(hostport); err == nil {
 		h = host
 	}
 	h = strings.ToLower(strings.TrimSuffix(h, "."))
-	return h == "cablenet.local" || h == "cablenet.test" || h == "cablenet" || h == "cablenet.home"
+	return h == "tetherback.local" || h == "tetherback.test" || h == "tetherback" || h == "tetherback.home"
 }
 
-// serveLocal serves the CA profile from http://cablenet.local/ so the iPod can
+// serveLocal serves the CA profile from http://tetherback.local/ so the device can
 // install it without copying files over AFC.
 func (p *Proxy) serveLocal(c net.Conn, req *http.Request) {
 	if p.ca == nil {
-		writeSimple(c, http.StatusNotFound, "CableNet CA unavailable in raw mode")
+		writeSimple(c, http.StatusNotFound, "TetherBack CA unavailable in raw mode")
 		return
 	}
 	path := req.URL.Path
 	var body []byte
 	ctype := "text/html; charset=utf-8"
 	switch path {
-	case "/ca.mobileconfig", "/profile", "/cablenet.mobileconfig":
+	case "/ca.mobileconfig", "/profile", "/tetherback.mobileconfig":
 		body = p.ca.MobileConfig()
 		ctype = "application/x-apple-aspen-config"
-	case "/ca.crt", "/cablenet-ca.crt":
+	case "/ca.crt", "/tetherback-ca.crt":
 		body = p.ca.RootPEM()
 		ctype = "application/x-x509-ca-cert"
 	default:
 		body = []byte(`<!doctype html><html><body>
-<h1>CableNet</h1>
+<h1>TetherBack</h1>
 <p>Install the root CA once, then reload Safari pages.</p>
-<p><a href="/ca.mobileconfig">Install CableNet CA profile</a></p>
+<p><a href="/ca.mobileconfig">Install TetherBack CA profile</a></p>
 <p><a href="/ca.crt">Download CA certificate</a></p>
 </body></html>`)
 	}

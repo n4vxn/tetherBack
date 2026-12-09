@@ -19,7 +19,7 @@ int main(void) {
     printf("create=%p set=%p remove=%p multiple=%p\n", create, set, rem, multi);
     SCDynamicStoreRef s = create(kCFAllocatorDefault, CFSTR("cntest"), NULL, NULL);
     printf("store=%p\n", s);
-    CFStringRef key = CFSTR("State:/Network/Service/CableNet/IPv4");
+    CFStringRef key = CFSTR("State:/Network/Service/TetherBack/IPv4");
     if (set) printf("set-null=%d\n", set(s, key, NULL));
     if (rem) printf("remove=%d\n", rem(s, key));
     if (multi) {

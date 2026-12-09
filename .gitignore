@@ -12,5 +12,5 @@ work/
 **/.DS_Store
 
 # Local host state (never commit CA private keys)
-.cablenet/
+.tetherback/
 

@@ -20,8 +20,8 @@ func (c *Client) ListDevices() ([]Device, error) {
 
 	req := map[string]any{
 		"MessageType":         "ListDevices",
-		"ClientVersionString": "cablenet 1.0",
-		"ProgName":            "cablenet",
+		"ClientVersionString": "tetherback 1.0",
+		"ProgName":            "tetherback",
 		"kLibUSBMuxVersion":   uint64(3),
 	}
 	if err := sendPlist(conn, 1, req); err != nil {
@@ -97,7 +97,7 @@ func (c *Client) Find(selector string, any bool) (Device, error) {
 		return devices[0], nil
 	}
 	for _, d := range devices {
-		if d.IsIPodTouch1G() {
+		if d.IsLegacyTouch() {
 			return d, nil
 		}
 	}

@@ -1,13 +1,13 @@
 /*
- * CableNetSystemProxy.c
+ * TetherBackSystemProxy.c
  *
  * Publishes a complete configd network state while the USB tunnel is up:
  *   - State:/Network/Global/IPv4      (primary service -> lo0)
  *   - State:/Network/Global/DNS
  *   - State:/Network/Global/Proxies   (127.0.0.1:8080)
- *   - State:/Network/Service/CableNet/IPv4
- *   - State:/Network/Service/CableNet/Interface
- *   - State:/Network/Service/CableNet/DNS
+ *   - State:/Network/Service/TetherBack/IPv4
+ *   - State:/Network/Service/TetherBack/Interface
+ *   - State:/Network/Service/TetherBack/DNS
  *   - State:/Network/Interface/lo0/IPv4
  *   - State:/Network/Interface/lo0/Link
  *
@@ -26,7 +26,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "CableNetSystemProxy.h"
+#include "TetherBackSystemProxy.h"
 
 typedef SCDynamicStoreRef (*CNStoreCreate)(CFAllocatorRef, CFStringRef, SCDynamicStoreCallBack, SCDynamicStoreContext *);
 typedef CFPropertyListRef (*CNStoreCopy)(SCDynamicStoreRef, CFStringRef);
@@ -42,7 +42,7 @@ static CNStoreSetMultiple p_store_set_multiple = NULL;
 
 static int remove_value(SCDynamicStoreRef store, CFStringRef key);
 
-#define CN_SERVICE "CableNet"
+#define TB_SERVICE "TetherBack"
 
 static int resolve_store_symbols(void) {
     if (p_store_create && p_store_copy && p_store_set) return 0;
@@ -56,7 +56,7 @@ static int resolve_store_symbols(void) {
 
 static SCDynamicStoreRef open_store(void) {
     if (resolve_store_symbols() != 0) return NULL;
-    return p_store_create(kCFAllocatorDefault, CFSTR("CableNet"), NULL, NULL);
+    return p_store_create(kCFAllocatorDefault, CFSTR("TetherBack"), NULL, NULL);
 }
 
 static char *path_join(const char *dir, const char *name) {
@@ -133,10 +133,10 @@ static CFPropertyListRef load_plist(const char *path) {
 static CFStringRef key_global_ipv4(void) { return CFSTR("State:/Network/Global/IPv4"); }
 static CFStringRef key_global_dns(void)  { return CFSTR("State:/Network/Global/DNS"); }
 static CFStringRef key_global_proxies(void) { return CFSTR("State:/Network/Global/Proxies"); }
-static CFStringRef key_service_ipv4(void) { return CFSTR("State:/Network/Service/" CN_SERVICE "/IPv4"); }
-static CFStringRef key_service_if(void)   { return CFSTR("State:/Network/Service/" CN_SERVICE "/Interface"); }
-static CFStringRef key_service_dns(void)  { return CFSTR("State:/Network/Service/" CN_SERVICE "/DNS"); }
-static CFStringRef key_service_proxies(void) { return CFSTR("State:/Network/Service/" CN_SERVICE "/Proxies"); }
+static CFStringRef key_service_ipv4(void) { return CFSTR("State:/Network/Service/" TB_SERVICE "/IPv4"); }
+static CFStringRef key_service_if(void)   { return CFSTR("State:/Network/Service/" TB_SERVICE "/Interface"); }
+static CFStringRef key_service_dns(void)  { return CFSTR("State:/Network/Service/" TB_SERVICE "/DNS"); }
+static CFStringRef key_service_proxies(void) { return CFSTR("State:/Network/Service/" TB_SERVICE "/Proxies"); }
 static CFStringRef key_lo0_ipv4(void)     { return CFSTR("State:/Network/Interface/lo0/IPv4"); }
 static CFStringRef key_lo0_link(void)     { return CFSTR("State:/Network/Interface/lo0/Link"); }
 
@@ -184,7 +184,7 @@ static CFMutableDictionaryRef dict_with_strings(const char **keys, const char **
 
 static CFMutableDictionaryRef build_global_ipv4(void) {
     const char *k[] = {"PrimaryInterface", "PrimaryService", "Router", "PrimaryIPv4Identifier"};
-    const char *v[] = {"lo0", CN_SERVICE, "127.0.0.1", CN_SERVICE};
+    const char *v[] = {"lo0", TB_SERVICE, "127.0.0.1", TB_SERVICE};
     return dict_with_strings(k, v, 4);
 }
 
@@ -236,7 +236,7 @@ static CFMutableDictionaryRef build_proxies(int port) {
 
 static CFMutableDictionaryRef build_service_ipv4(void) {
     const char *k[] = {"Router", "InterfaceName", "NetworkSignature"};
-    const char *v[] = {"127.0.0.1", "lo0", CN_SERVICE};
+    const char *v[] = {"127.0.0.1", "lo0", TB_SERVICE};
     CFMutableDictionaryRef d = dict_with_strings(k, v, 3);
     CFMutableArrayRef addrs = str_array("127.0.0.1", NULL);
     CFMutableArrayRef masks = str_array("255.0.0.0", NULL);
@@ -298,7 +298,7 @@ static int dict_int_equals(CFDictionaryRef d, CFStringRef key, int value) {
 
 static int our_global_ipv4(CFPropertyListRef v) {
     CFDictionaryRef d = (CFDictionaryRef)v;
-    return dict_string_equals(d, CFSTR("PrimaryService"), CN_SERVICE) ||
+    return dict_string_equals(d, CFSTR("PrimaryService"), TB_SERVICE) ||
            (dict_string_equals(d, CFSTR("PrimaryInterface"), "lo0") &&
             dict_string_equals(d, CFSTR("Router"), "127.0.0.1"));
 }
@@ -335,7 +335,7 @@ static void set_empty_dict(SCDynamicStoreRef store, CFStringRef key) {
     CFRelease(d);
 }
 
-/* Remove our keys without leaving a circular Global/IPv4 -> Service/CableNet
+/* Remove our keys without leaving a circular Global/IPv4 -> Service/TetherBack
  * reference that makes configd immediately recreate the service entity. */
 static void cleanup_ours(SCDynamicStoreRef store) {
     CFPropertyListRef v = p_store_copy(store, key_global_ipv4());
@@ -422,7 +422,7 @@ static int remove_value(SCDynamicStoreRef store, CFStringRef key) {
     return -1;
 }
 
-int cn_system_proxy_restore(const char *state_dir) {
+int tb_system_proxy_restore(const char *state_dir) {
     char *snap = path_join(state_dir, "dynamicstore.orig.plist");
     char *active = path_join(state_dir, "dynamicstore.active");
     int rc = 0;
@@ -451,7 +451,7 @@ int cn_system_proxy_restore(const char *state_dir) {
     if (globalWasPresent) {
         if (apply_value(store, key_global_ipv4(), origGlobal) != 0) rc = -1;
     } else {
-        /* Break the Global/IPv4 -> Service/CableNet reference first. */
+        /* Break the Global/IPv4 -> Service/TetherBack reference first. */
         set_empty_dict(store, key_global_ipv4());
     }
 
@@ -476,7 +476,7 @@ int cn_system_proxy_restore(const char *state_dir) {
         remove_value(store, key_global_ipv4());
     }
     if (wrap) CFRelease(wrap);
-    /* Always remove any remaining CableNet-owned keys. */
+    /* Always remove any remaining TetherBack-owned keys. */
     cleanup_ours(store);
     notify_post("com.apple.system.config.network_change");
     CFRelease(store);
@@ -488,7 +488,7 @@ out:
     return rc;
 }
 
-int cn_system_proxy_enable(int port, const char *state_dir) {
+int tb_system_proxy_enable(int port, const char *state_dir) {
     char *snap = path_join(state_dir, "dynamicstore.orig.plist");
     char *active = path_join(state_dir, "dynamicstore.active");
     int rc = -1;

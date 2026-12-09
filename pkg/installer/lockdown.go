@@ -12,10 +12,10 @@ import (
 
 	"howett.net/plist"
 
-	"cablenet/pkg/usbmux"
+	"tetherback/pkg/usbmux"
 )
 
-// LockdownInfo is the subset of lockdownd values CableNet uses for pre-flight.
+// LockdownInfo is the subset of lockdownd values TetherBack uses for pre-flight.
 type LockdownInfo struct {
 	UDID            string
 	ProductType     string
@@ -133,7 +133,7 @@ func (l *lockdownConn) recv() (map[string]any, error) {
 
 func (l *lockdownConn) queryType() error {
 	if err := l.send(map[string]any{
-		"Label":     "cablenet",
+		"Label":     "tetherback",
 		"Request":   "QueryType",
 		"QueryType": "com.apple.mobile.lockdown",
 	}); err != nil {
@@ -151,7 +151,7 @@ func (l *lockdownConn) queryType() error {
 
 func (l *lockdownConn) getValue(key string) (any, error) {
 	if err := l.send(map[string]any{
-		"Label":   "cablenet",
+		"Label":   "tetherback",
 		"Request": "GetValue",
 		"Key":     key,
 	}); err != nil {
@@ -178,7 +178,7 @@ func (l *lockdownConn) validatePair() error {
 		}
 	}
 	if err := l.send(map[string]any{
-		"Label":           "cablenet",
+		"Label":           "tetherback",
 		"Request":         "ValidatePair",
 		"PairRecord":      pr,
 		"ProtocolVersion": "2",
@@ -197,7 +197,7 @@ func (l *lockdownConn) validatePair() error {
 
 func (l *lockdownConn) startSession(hostID, systemBUID string) error {
 	if err := l.send(map[string]any{
-		"Label":      "cablenet",
+		"Label":      "tetherback",
 		"Request":    "StartSession",
 		"HostID":     hostID,
 		"SystemBUID": systemBUID,
@@ -233,7 +233,7 @@ func (l *lockdownConn) upgradeTLS() error {
 
 func (l *lockdownConn) startService(name string) (uint16, bool, error) {
 	if err := l.send(map[string]any{
-		"Label":   "cablenet",
+		"Label":   "tetherback",
 		"Request": "StartService",
 		"Service": name,
 	}); err != nil {
@@ -318,12 +318,12 @@ func (info LockdownInfo) ValidateTarget() error {
 	if info.ProductType == "" {
 		return fmt.Errorf("unable to determine device model")
 	}
-	// Accept all 32-bit legacy iPod/iPhone/iPad models on iOS 3–6. The package
+	// Accept all 32-bit legacy 32-bit iOS models on iOS 3–6. The package
 	// itself is a fat armv6+armv7 Mach-O; modern arm64/rootless devices are
 	// rejected before upload.
 	switch {
 	case len(info.ProductVersion) > 0 && info.ProductVersion[0] >= '7':
-		return fmt.Errorf("unsupported iOS %s on %s: CableNet targets iOS 3–6 (32-bit armv6/armv7)", info.ProductVersion, info.ProductType)
+		return fmt.Errorf("unsupported iOS %s on %s: TetherBack targets iOS 3–6 (32-bit armv6/armv7)", info.ProductVersion, info.ProductType)
 	case info.CPUArchitecture != "" && info.CPUArchitecture != "armv6" && info.CPUArchitecture != "armv7":
 		return fmt.Errorf("unsupported CPU architecture %q on %s", info.CPUArchitecture, info.ProductType)
 	}

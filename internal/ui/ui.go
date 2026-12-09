@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/term"
 
-	"cablenet/pkg/usbmux"
+	"tetherback/pkg/usbmux"
 )
 
 func TTY() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
@@ -42,7 +42,7 @@ func WaitDevice(ctx context.Context, mux *usbmux.Client) ([]usbmux.Device, error
 				fmt.Print("\r\033[2K")
 				return usb, nil
 			}
-			fmt.Printf("\r\033[2K%s waiting for iPod/iPhone via USB...  (1) plug cable  (2) unlock  (3) tap Trust", Spinner(i))
+			fmt.Printf("\r\033[2K%s waiting for device via USB...  (1) plug cable  (2) unlock  (3) tap Trust", Spinner(i))
 		}
 		i++
 		select {

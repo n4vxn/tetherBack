@@ -43,9 +43,9 @@ type Client struct {
 }
 
 // New returns a client using the platform default daemon endpoint, unless
-// CABLENET_USBMUX or the USB_MUX_SOCKET environment variable is set.
+// TETHERBACK_USBMUX or the USB_MUX_SOCKET environment variable is set.
 func New() *Client {
-	path := os.Getenv("CABLENET_USBMUX")
+	path := os.Getenv("TETHERBACK_USBMUX")
 	if path == "" {
 		path = os.Getenv("USB_MUX_SOCKET")
 	}

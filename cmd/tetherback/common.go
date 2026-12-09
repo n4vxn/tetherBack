@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"cablenet/internal/mux"
-	"cablenet/internal/proxy"
-	"cablenet/pkg/usbmux"
+	"tetherback/internal/mux"
+	"tetherback/internal/proxy"
+	"tetherback/pkg/usbmux"
 )
 
 type commonFlags struct {
@@ -65,7 +65,7 @@ func (c *commonFlags) connect() (net.Conn, usbmux.Device, error) {
 }
 
 func (c *commonFlags) logger() *log.Logger {
-	return log.New(os.Stderr, "cablenet: ", log.Ltime|log.Lmicroseconds)
+	return log.New(os.Stderr, "tetherback: ", log.Ltime|log.Lmicroseconds)
 }
 
 func (c *commonFlags) proxyOptions(tlsProxy, rewrite bool, maxImage int) proxy.Options {

@@ -1,11 +1,11 @@
 package main
 
 import (
-	"cablenet/pkg/installer"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"tetherback/pkg/installer"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -20,7 +20,7 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 	reboot, _ := cmd.Flags().GetBool("reboot")
 	skipPreflight, _ := cmd.Flags().GetBool("skip-preflight")
 	var deb []byte
-	name := "com.n4vxn.cablenet_1.0_iphoneos-arm.deb"
+	name := "com.n4vxn.tetherback_1.0_iphoneos-arm.deb"
 	if debPath != "" {
 		var err error
 		deb, err = os.ReadFile(debPath)

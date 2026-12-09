@@ -1,10 +1,10 @@
 package main
 
 import (
-	"cablenet/internal/mux"
 	"context"
 	"fmt"
 	"strings"
+	"tetherback/internal/mux"
 	"time"
 
 	"github.com/spf13/cobra"

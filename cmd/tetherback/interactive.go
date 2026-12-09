@@ -8,13 +8,13 @@ import (
 	"syscall"
 	"time"
 
-	"cablenet/internal/adblock"
-	"cablenet/internal/app"
-	"cablenet/internal/proxy"
-	"cablenet/internal/tui"
-	"cablenet/internal/ui"
-	"cablenet/pkg/installer"
-	"cablenet/pkg/usbmux"
+	"tetherback/internal/adblock"
+	"tetherback/internal/app"
+	"tetherback/internal/proxy"
+	"tetherback/internal/tui"
+	"tetherback/internal/ui"
+	"tetherback/pkg/installer"
+	"tetherback/pkg/usbmux"
 
 	"github.com/charmbracelet/huh"
 )
@@ -35,12 +35,12 @@ func cmdInteractive() error {
 	fmt.Printf("Found %s (%s)\n", dev.Model(), dev.UDID)
 
 	if !daemonReachable(mux, dev) {
-		fmt.Printf("CableNet isn't installed on \"%s\" yet.\n", dev.Model())
-		if !huhConfirm("Install CableNet onto "+dev.Model()+" over USB?", true) {
+		fmt.Printf("TetherBack isn't installed on \"%s\" yet.\n", dev.Model())
+		if !huhConfirm("Install TetherBack onto "+dev.Model()+" over USB?", true) {
 			return nil
 		}
 		deb, name := installer.EmbeddedDeb()
-		fmt.Println("Installing over USB (SSH / AFC2 / ramdisk)...")
+		fmt.Println("Installing over USB (SSH / AFC2)...")
 		_, err := installer.Install(ctx, installer.Options{
 			UDID:    dev.UDID,
 			Tier:    "auto",
@@ -50,7 +50,7 @@ func cmdInteractive() error {
 			Logf: func(format string, a ...any) {
 				fmt.Printf("  "+format+"\n", a...)
 			},
-			PromptPassword: func() (string, error) { return huhPassword("iPod root SSH password") },
+			PromptPassword: func() (string, error) { return huhPassword("device root SSH password") },
 		})
 		if err != nil {
 			return fmt.Errorf("install failed: %w", err)
@@ -65,8 +65,8 @@ func cmdInteractive() error {
 		return err
 	}
 	if paths, err := ca.Export(ca.Dir()); err == nil {
-		fmt.Printf("TLS CA: %s\n", paths["cablenet-ca.crt"])
-		fmt.Println("Install once on the iPod (Safari): http://cablenet.test/ca.mobileconfig")
+		fmt.Printf("TLS CA: %s\n", paths["tetherback-ca.crt"])
+		fmt.Println("Install once on the device (Safari): http://tetherback.test/ca.mobileconfig")
 	}
 
 	a := app.New(app.Options{
@@ -87,7 +87,7 @@ func cmdInteractive() error {
 		App:    a,
 		Mux:    mux,
 		Device: dev,
-		CAURL:  "http://cablenet.test/ca.mobileconfig",
+		CAURL:  "http://tetherback.test/ca.mobileconfig",
 	})
 }
 
@@ -112,7 +112,7 @@ func waitDaemon(ctx context.Context, mux *usbmux.Client, dev usbmux.Device, time
 		case <-time.After(time.Second):
 		}
 	}
-	return fmt.Errorf("cablenetd did not become reachable on port 8080")
+	return fmt.Errorf("tetherbackd did not become reachable on port 8080")
 }
 
 func huhConfirm(title string, def bool) bool {

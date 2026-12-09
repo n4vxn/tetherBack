@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/term"
 
-	"cablenet/pkg/usbmux"
+	"tetherback/pkg/usbmux"
 )
 
 var (
@@ -96,7 +96,7 @@ func promptPassword(opts Options) (string, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return "", errors.New("SSH root password required; pass --ssh-password or run interactively")
 	}
-	fmt.Fprint(os.Stderr, "iPod root SSH password: ")
+	fmt.Fprint(os.Stderr, "device root SSH password: ")
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {

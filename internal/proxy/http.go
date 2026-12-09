@@ -53,13 +53,13 @@ func (p *Proxy) handleConnect(c net.Conn, br *bufio.Reader, req *http.Request) {
 
 	if p.blocked(target) {
 		p.stats.recordBlocked(hostOnly(target))
-		writeSimple(c, http.StatusForbidden, "CableNet: blocked")
+		writeSimple(c, http.StatusForbidden, "TetherBack: blocked")
 		return
 	}
 	if !p.opts.TLSProxy {
 		up, err := net.DialTimeout("tcp", target, 20*time.Second)
 		if err != nil {
-			writeSimple(c, http.StatusBadGateway, "CableNet: upstream connect failed")
+			writeSimple(c, http.StatusBadGateway, "TetherBack: upstream connect failed")
 			return
 		}
 		defer up.Close()
@@ -84,7 +84,7 @@ func (p *Proxy) handleConnect(c net.Conn, br *bufio.Reader, req *http.Request) {
 		return
 	}
 
-	// TLS modernizer: the iPod sees a TLS 1.0 endpoint with a locally trusted
+	// TLS modernizer: the device sees a TLS 1.0 endpoint with a locally trusted
 	// certificate; the host speaks TLS 1.2/1.3 and HTTP/2 upstream.
 	cfg, err := p.ca.ServerTLSConfig(host)
 	if err != nil {
@@ -155,21 +155,21 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 	}
 	if p.blocked(outReq.URL.Host) {
 		p.stats.recordBlocked(hostOnly(outReq.URL.Host))
-		writeSimple(c, http.StatusForbidden, "CableNet: blocked")
+		writeSimple(c, http.StatusForbidden, "TetherBack: blocked")
 		return nil
 	}
 	stripHopHeaders(outReq.Header)
 	outReq.Header.Del("Proxy-Connection")
 	outReq.Header.Del("Proxy-Authorization")
 
-	if p.ca != nil && isCableNetHost(outReq.URL.Host) {
+	if p.ca != nil && isTetherBackHost(outReq.URL.Host) {
 		p.serveLocal(c, req)
 		return nil
 	}
 
 	if p.opts.TLSProxy && p.opts.Rewrite {
 		// Ask for every modern encoding we can decode. This saves USB
-		// bandwidth; the response is always delivered to the iPod as identity.
+		// bandwidth; the response is always delivered to the device as identity.
 		outReq.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
 		outReq.Header.Del("Upgrade-Insecure-Requests")
 	}
@@ -177,7 +177,7 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
 		p.opts.Logf("upstream %s: %v", outReq.URL, err)
-		writeSimple(c, http.StatusBadGateway, "CableNet: upstream request failed: "+err.Error())
+		writeSimple(c, http.StatusBadGateway, "TetherBack: upstream request failed: "+err.Error())
 		return nil
 	}
 	defer resp.Body.Close()

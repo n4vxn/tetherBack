@@ -36,10 +36,10 @@ func (d Device) Model() string {
 	return "unknown"
 }
 
-// IsIPodTouch1G reports whether the device identifies as iPod1,1. The USB
+// IsLegacyTouch reports whether the device identifies as a first-generation legacy touch. The USB
 // product ID is authoritative; the serial/UDID fallback covers daemons that
 // omit ProductID.
-func (d Device) IsIPodTouch1G() bool {
+func (d Device) IsLegacyTouch() bool {
 	if d.ProductID == 4753 || d.ProductID == 4754 {
 		return true
 	}
@@ -74,7 +74,7 @@ func deviceFromMap(m map[string]any) Device {
 }
 
 // IsUSB reports whether the device is connected over the USB transport.
-// usbmuxd may also report Wi-Fi sync devices; CableNet only wants USB.
+// usbmuxd may also report Wi-Fi sync devices; TetherBack only wants USB.
 func (d Device) IsUSB() bool {
 	c := strings.ToLower(strings.TrimSpace(d.Connection))
 	return c == "" || c == "usb"
@@ -87,7 +87,7 @@ func EncodePortNumber(port uint16) uint64 {
 }
 
 // Find selects a device by numeric ID, UDID, or serial number. An empty
-// selector selects the only attached device, or an iPod touch 1G when one is
+// selector selects the only attached device, or a known legacy touch when one is
 // present. any permits selecting the first device when several are attached.
 func (d Device) DebugString() string {
 	return fmt.Sprintf("id=%d udid=%s serial=%s model=%s product=0x%04x location=0x%08x conn=%s",

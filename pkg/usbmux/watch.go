@@ -156,8 +156,8 @@ func (c *Client) listen(ctx context.Context) (<-chan Event, error) {
 	tag := uint32(2)
 	req := map[string]any{
 		"MessageType":         "Listen",
-		"ClientVersionString": "cablenet 1.0",
-		"ProgName":            "cablenet",
+		"ClientVersionString": "tetherback 1.0",
+		"ProgName":            "tetherback",
 		"kLibUSBMuxVersion":   uint64(3),
 	}
 	if err := sendPlist(conn, tag, req); err != nil {

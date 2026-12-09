@@ -20,7 +20,7 @@ func (p *Proxy) modernize(resp *http.Response, method string) {
 		h.Del(k)
 	}
 	if method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
-		h.Set("X-CableNet", "tls-proxy")
+		h.Set("X-TetherBack", "tls-proxy")
 		return
 	}
 	body, err := readAllLimited(resp.Body, 64<<20)
@@ -54,7 +54,7 @@ func (p *Proxy) modernize(resp *http.Response, method string) {
 			h.Set("Content-Type", newType)
 		}
 	}
-	h.Set("X-CableNet", "tls-proxy")
+	h.Set("X-TetherBack", "tls-proxy")
 	h.Del("Content-Length")
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))

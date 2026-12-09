@@ -1,12 +1,12 @@
 package installer
 
 import (
-	"cablenet/pkg/usbmux"
 	"context"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"tetherback/pkg/usbmux"
 )
 
 func installViaSSH(ctx context.Context, mux *usbmux.Client, dev usbmux.Device, opts Options) (Result, error) {
@@ -48,15 +48,7 @@ func installViaSSH(ctx context.Context, mux *usbmux.Client, dev usbmux.Device, o
 		res.Tier, res.Mode = "ssh", "live"
 		return res, nil
 	}
-	hasMnt, _ := target.run(ctx, "test -d /mnt1/System/Library && echo yes")
-	if strings.TrimSpace(hasMnt) == "yes" {
-		if err := installRamdisk(ctx, target, opts); err != nil {
-			return res, err
-		}
-		res.Tier, res.Mode = "ssh", "ramdisk"
-		return res, nil
-	}
-	return res, errors.New("USB SSH works but the device has neither dpkg nor /mnt1; boot an SSH Ramdisk or install OpenSSH/dpkg")
+	return res, errors.New("USB SSH works but dpkg was not found on the device")
 }
 
 func installLive(ctx context.Context, t *sshTarget, opts Options) error {
@@ -81,8 +73,8 @@ func installLive(ctx context.Context, t *sshTarget, opts Options) error {
 	}
 	// The postinst loads the daemon; run it again for upgrades where an older
 	// launchd job may already exist.
-	_, _ = t.run(ctx, "launchctl unload -w /Library/LaunchDaemons/com.n4vxn.cablenetd.plist 2>/dev/null")
-	_, _ = t.run(ctx, "launchctl load -w /Library/LaunchDaemons/com.n4vxn.cablenetd.plist 2>/dev/null")
+	_, _ = t.run(ctx, "launchctl unload -w /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist 2>/dev/null")
+	_, _ = t.run(ctx, "launchctl load -w /Library/LaunchDaemons/com.n4vxn.tetherbackd.plist 2>/dev/null")
 	return nil
 }
 

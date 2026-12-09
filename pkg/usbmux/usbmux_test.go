@@ -40,7 +40,7 @@ func TestDeviceFromMap(t *testing.T) {
 			"ConnectionType": "USB",
 		},
 	})
-	if d.ID != 7 || d.ProductID != 4753 || d.UDID != "abc123" || !d.IsIPodTouch1G() {
+	if d.ID != 7 || d.ProductID != 4753 || d.UDID != "abc123" || !d.IsLegacyTouch() {
 		t.Fatalf("unexpected device: %+v", d)
 	}
 }

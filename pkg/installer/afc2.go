@@ -1,10 +1,10 @@
 package installer
 
 import (
-	"cablenet/pkg/usbmux"
 	"context"
 	"encoding/binary"
 	"fmt"
+	"tetherback/pkg/usbmux"
 
 	"howett.net/plist"
 )

@@ -1,12 +1,12 @@
 package main
 
 import (
-	"cablenet/internal/mux"
-	"cablenet/internal/proxy"
 	"context"
 	"fmt"
 	"os"
 	"os/signal"
+	"tetherback/internal/mux"
+	"tetherback/internal/proxy"
 
 	"github.com/spf13/cobra"
 	"strings"
@@ -34,9 +34,9 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		}
 		paths, err := ca.Export(ca.Dir())
 		if err == nil {
-			fmt.Printf("CableNet CA: %s\n", paths["cablenet-ca.crt"])
-			fmt.Printf("Install once on the iPod: %s\n", paths["cablenet.mobileconfig"])
-			fmt.Printf("Or, with the tunnel running, open in iPod Safari: http://cablenet.test/ca.mobileconfig\n")
+			fmt.Printf("TetherBack CA: %s\n", paths["tetherback-ca.crt"])
+			fmt.Printf("Install once on the device: %s\n", paths["tetherback.mobileconfig"])
+			fmt.Printf("Or, with the tunnel running, open in device Safari: http://tetherback.test/ca.mobileconfig\n")
 		}
 	}
 	p := proxy.New(c.proxyOptions(tlsProxy, !noRewrite, maxImage), ca)

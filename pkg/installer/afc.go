@@ -10,7 +10,7 @@ import (
 
 	"howett.net/plist"
 
-	"cablenet/pkg/usbmux"
+	"tetherback/pkg/usbmux"
 )
 
 const afcMagic = "CFA6LPAA"
@@ -135,7 +135,7 @@ func (a *AFC) exists(path string) bool {
 
 // WriteFile writes data atomically: temp file + rename.
 func (a *AFC) WriteFile(path string, data []byte) error {
-	tmp := path + ".cablenet.tmp"
+	tmp := path + ".tetherback.tmp"
 	if err := a.writeRaw(tmp, data); err != nil {
 		_ = a.remove(tmp)
 		return err

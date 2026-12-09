@@ -1,4 +1,4 @@
-// Package proxy implements CableNet's host-side proxy: raw CONNECT/SOCKS5
+// Package proxy implements TetherBack's host-side proxy: raw CONNECT/SOCKS5
 // passthrough, or a TLS-terminating web modernizer that decompresses modern
 // content encodings and transcodes modern image formats for old WebKit.
 package proxy
@@ -37,7 +37,7 @@ type CA struct {
 
 // LoadOrCreateCA loads ca.pem/ca-key.pem from dir, generating a unique CA on
 // first use. SHA-256 signatures are used; iPhone OS 3.1.3 Security.framework
-// includes SHA-256 support. Set CABLENET_CA_SHA1=1 before the first run if a
+// includes SHA-256 support. Set TETHERBACK_CA_SHA1=1 before the first run if a
 // particular old client insists on SHA-1.
 func LoadOrCreateCA(dir string) (*CA, error) {
 	if dir == "" {
@@ -45,7 +45,7 @@ func LoadOrCreateCA(dir string) (*CA, error) {
 		if err != nil {
 			return nil, err
 		}
-		dir = filepath.Join(home, ".cablenet")
+		dir = filepath.Join(home, ".tetherback")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -53,10 +53,24 @@ func LoadOrCreateCA(dir string) (*CA, error) {
 	ca := &CA{dir: dir, cache: make(map[string]*tls.Certificate)}
 	certPath := filepath.Join(dir, "ca.pem")
 	keyPath := filepath.Join(dir, "ca-key.pem")
+	// Preserve trust across the CableNet -> TetherBack rename when the new
+	// CA directory has not been populated yet.
+	if _, err := os.Stat(certPath); os.IsNotExist(err) {
+		if home, herr := os.UserHomeDir(); herr == nil {
+			legacyCert := filepath.Join(home, ".cablenet", "ca.pem")
+			legacyKey := filepath.Join(home, ".cablenet", "ca-key.pem")
+			if c, e1 := os.ReadFile(legacyCert); e1 == nil {
+				if k, e2 := os.ReadFile(legacyKey); e2 == nil {
+					_ = os.WriteFile(certPath, c, 0o644)
+					_ = os.WriteFile(keyPath, k, 0o600)
+				}
+			}
+		}
+	}
 	if certPEM, err := os.ReadFile(certPath); err == nil {
 		keyPEM, err := os.ReadFile(keyPath)
 		if err != nil {
-			return nil, fmt.Errorf("CableNet CA key missing at %s: %w", keyPath, err)
+			return nil, fmt.Errorf("TetherBack CA key missing at %s: %w", keyPath, err)
 		}
 		if err := ca.load(certPEM, keyPEM); err != nil {
 			return nil, err
@@ -80,7 +94,7 @@ func LoadOrCreateCA(dir string) (*CA, error) {
 func (ca *CA) load(certPEM, keyPEM []byte) error {
 	cb, _ := pem.Decode(certPEM)
 	if cb == nil {
-		return fmt.Errorf("CableNet CA: invalid certificate PEM")
+		return fmt.Errorf("TetherBack CA: invalid certificate PEM")
 	}
 	cert, err := x509.ParseCertificate(cb.Bytes)
 	if err != nil {
@@ -88,7 +102,7 @@ func (ca *CA) load(certPEM, keyPEM []byte) error {
 	}
 	kb, _ := pem.Decode(keyPEM)
 	if kb == nil {
-		return fmt.Errorf("CableNet CA: invalid key PEM")
+		return fmt.Errorf("TetherBack CA: invalid key PEM")
 	}
 	var key *rsa.PrivateKey
 	if k, err := x509.ParsePKCS1PrivateKey(kb.Bytes); err == nil {
@@ -99,7 +113,7 @@ func (ca *CA) load(certPEM, keyPEM []byte) error {
 		}
 	}
 	if key == nil {
-		return fmt.Errorf("CableNet CA: unsupported private key")
+		return fmt.Errorf("TetherBack CA: unsupported private key")
 	}
 	ca.root, ca.rootKey, ca.rootPEM = cert, key, certPEM
 	return nil
@@ -117,7 +131,7 @@ func (ca *CA) generate() error {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "CableNet Local Root CA " + shortID(serial), Organization: []string{"CableNet"}},
+		Subject:               pkix.Name{CommonName: "TetherBack Local Root CA " + shortID(serial), Organization: []string{"TetherBack"}},
 		NotBefore:             now.Add(-24 * time.Hour),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
@@ -141,7 +155,7 @@ func (ca *CA) generate() error {
 }
 
 func caSignatureAlgorithm() x509.SignatureAlgorithm {
-	if os.Getenv("CABLENET_CA_SHA1") == "1" {
+	if os.Getenv("TETHERBACK_CA_SHA1") == "1" {
 		return x509.SHA1WithRSA
 	}
 	return x509.SHA256WithRSA
@@ -209,7 +223,7 @@ func (ca *CA) CertFor(host string) (*tls.Certificate, error) {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:       serial,
-		Subject:            pkix.Name{CommonName: host, Organization: []string{"CableNet"}},
+		Subject:            pkix.Name{CommonName: host, Organization: []string{"TetherBack"}},
 		NotBefore:          now.Add(-24 * time.Hour),
 		NotAfter:           now.AddDate(2, 0, 0),
 		KeyUsage:           x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -278,15 +292,15 @@ func (ca *CA) MobileConfig() []byte {
 	<array>
 		<dict>
 			<key>PayloadCertificateFileName</key>
-			<string>cablenet-ca.crt</string>
+			<string>tetherback-ca.crt</string>
 			<key>PayloadContent</key>
 			<data>%s</data>
 			<key>PayloadDescription</key>
-			<string>Trusts the CableNet local certificate authority used to modernize HTTPS for this iPod.</string>
+			<string>Trusts the TetherBack local certificate authority used to modernize HTTPS for this device.</string>
 			<key>PayloadDisplayName</key>
-			<string>CableNet Local Root CA</string>
+			<string>TetherBack Local Root CA</string>
 			<key>PayloadIdentifier</key>
-			<string>com.n4vxn.cablenet.ca.%s</string>
+			<string>com.n4vxn.tetherback.ca.%s</string>
 			<key>PayloadType</key>
 			<string>com.apple.security.root</string>
 			<key>PayloadUUID</key>
@@ -296,13 +310,13 @@ func (ca *CA) MobileConfig() []byte {
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
-	<string>Install this once on the iPod to let CableNet serve modern HTTPS sites while Wi-Fi is off.</string>
+	<string>Install this once on the device to let TetherBack serve modern HTTPS sites while Wi-Fi is off.</string>
 	<key>PayloadDisplayName</key>
-	<string>CableNet</string>
+	<string>TetherBack</string>
 	<key>PayloadIdentifier</key>
-	<string>com.n4vxn.cablenet.profile.%s</string>
+	<string>com.n4vxn.tetherback.profile.%s</string>
 	<key>PayloadOrganization</key>
-	<string>CableNet</string>
+	<string>TetherBack</string>
 	<key>PayloadRemovalDisallowed</key>
 	<false/>
 	<key>PayloadType</key>
@@ -319,7 +333,7 @@ func (ca *CA) MobileConfig() []byte {
 
 func profileUUID(data []byte, role string) string {
 	h := sha256.New()
-	h.Write([]byte("cablenet-profile-v1\x00"))
+	h.Write([]byte("tetherback-profile-v1\x00"))
 	h.Write([]byte(role))
 	h.Write(data)
 	sum := h.Sum(nil)
@@ -328,16 +342,16 @@ func profileUUID(data []byte, role string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
 }
 
-// Export writes ca.crt, ca.pem and cablenet.mobileconfig into dir.
+// Export writes ca.crt, ca.pem and tetherback.mobileconfig into dir.
 func (ca *CA) Export(dir string) (map[string]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	files := map[string][]byte{
-		"cablenet-ca.crt":       ca.rootPEM,
-		"cablenet-ca.pem":       ca.rootPEM,
-		"cablenet.mobileconfig": ca.MobileConfig(),
+		"tetherback-ca.crt":       ca.rootPEM,
+		"tetherback-ca.pem":       ca.rootPEM,
+		"tetherback.mobileconfig": ca.MobileConfig(),
 	}
 	for name, data := range files {
 		p := filepath.Join(dir, name)

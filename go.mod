@@ -1,4 +1,4 @@
-module cablenet
+module tetherback
 
 go 1.22
 
