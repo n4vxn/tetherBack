@@ -330,6 +330,15 @@ func (c *Client) Find(selector string, any bool) (Device, error) {
 		}
 		return Device{}, fmt.Errorf("usbmuxd: no attached device matches %q", selector)
 	}
+	usb := devices[:0]
+	for _, d := range devices {
+		if d.IsUSB() {
+			usb = append(usb, d)
+		}
+	}
+	if len(usb) > 0 {
+		devices = usb
+	}
 	if len(devices) == 1 {
 		return devices[0], nil
 	}
