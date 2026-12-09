@@ -29,7 +29,7 @@ App / Safari / Cydia
 | Path | Responsibility |
 |---|---|
 | `cmd/tetherback` | Cobra commands, TUI, setup flow |
-| `pkg/usbmux` | Pure-Go usbmuxd client, device list, hotplug, pair records |
+| `pkg/usbmux` | Pure-Go usbmuxd client, device list, hotplug |
 | `internal/mux` | Framed stream multiplexer over one USB TCP stream |
 | `internal/proxy` | HTTP/CONNECT, SOCKS5, TLS proxy, rewrite pipeline, image pipeline |
 | `internal/app` | Shared session/proxy lifecycle used by CLI and TUI |
