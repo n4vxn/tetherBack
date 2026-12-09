@@ -132,8 +132,8 @@ func cmdInteractive() error {
 		Config:   cfgStore,
 		History:  hist,
 		HTTPPort: common.httpPort,
-		Report: func(ctx context.Context, password string, checks []string) (string, error) {
-			return buildReportText(&common, deviceViewFrom(dev), checks, password)
+		Report: func(ctx context.Context, target usbmux.Device, password string, checks []string) (string, error) {
+			return buildReportText(ctx, &common, deviceViewFrom(target), checks, password)
 		},
 		Logf: func(format string, a ...any) {
 			if hostLog != nil {

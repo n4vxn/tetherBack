@@ -37,20 +37,38 @@ type Input struct {
 }
 
 var (
-	urlRE      = regexp.MustCompile(`(?i)\bhttps?://[^\s)]+`)
-	unixHomeRE = regexp.MustCompile(`(/Users/|/home/)[^/\s]+`)
-	winHomeRE  = regexp.MustCompile(`(?i)([A-Z]:\\Users\\)[^\\\s]+`)
+	urlRE      = regexp.MustCompile(`(?i)\b(?:https?|wss?|file)://[^\s)]+`)
+	homeRE     = regexp.MustCompile(`(?i)(?:/Users/|/home/|[A-Z]:[\\/]+Users[\\/]+)[^\\/\r\n]+`)
 	udidRE     = regexp.MustCompile(`\b[0-9a-fA-F]{40}\b`)
+	modernUDID = regexp.MustCompile(`\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b`)
+	serialRE   = regexp.MustCompile(`\b[A-Z0-9]{11,13}\b`)
 	ansiRE     = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
+	hostRE     = regexp.MustCompile(`(?i)\b(?:lookup|host|hostname|endpoint)\s+([a-z0-9.-]+\.[a-z]{2,})`)
 )
 
-// MaskUDID shortens a 40-character device UDID/serial.
+// MaskUDID shortens device identifiers: 40-hex UDIDs, modern hyphenated
+// UDIDs, and Apple serials.
 func MaskUDID(s string) string {
-	return udidRE.ReplaceAllStringFunc(s, func(v string) string {
+	mask := func(v string) string {
 		if len(v) < 12 {
 			return v
 		}
 		return v[:6] + "…" + v[len(v)-4:]
+	}
+	s = udidRE.ReplaceAllStringFunc(s, mask)
+	s = modernUDID.ReplaceAllStringFunc(s, mask)
+	return serialRE.ReplaceAllStringFunc(s, func(v string) string {
+		digits := false
+		for _, r := range v {
+			if r >= '0' && r <= '9' {
+				digits = true
+				break
+			}
+		}
+		if !digits {
+			return v
+		}
+		return mask(v)
 	})
 }
 
@@ -59,8 +77,8 @@ func MaskUDID(s string) string {
 func Sanitize(text string) string {
 	text = ansiRE.ReplaceAllString(text, "")
 	text = urlRE.ReplaceAllString(text, "<redacted-url>")
-	text = unixHomeRE.ReplaceAllString(text, "~")
-	text = winHomeRE.ReplaceAllString(text, `~\`)
+	text = homeRE.ReplaceAllString(text, "~")
+	text = hostRE.ReplaceAllString(text, "<redacted-host>")
 	text = MaskUDID(text)
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
@@ -79,7 +97,7 @@ func boolWord(v bool) string {
 }
 
 func codeBlock(b *strings.Builder, lines []string) {
-	b.WriteString("```text\n")
+	b.WriteString("~~~text\n")
 	if len(lines) == 0 {
 		b.WriteString("(none)\n")
 	} else {
@@ -88,7 +106,7 @@ func codeBlock(b *strings.Builder, lines []string) {
 			b.WriteByte('\n')
 		}
 	}
-	b.WriteString("```\n")
+	b.WriteString("~~~\n")
 }
 
 // Build renders the complete report. The caller should already have collected
@@ -152,16 +170,31 @@ func Save(text string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o600); err != nil {
+	tmpf, err := os.CreateTemp(filepath.Dir(path), ".report-*.md")
+	if err != nil {
+		return "", err
+	}
+	tmp := tmpf.Name()
+	defer func() { _ = os.Remove(tmp) }()
+	if err := tmpf.Chmod(0o600); err != nil {
+		tmpf.Close()
+		return "", err
+	}
+	if _, err := tmpf.WriteString(text); err != nil {
+		tmpf.Close()
+		return "", err
+	}
+	if err := tmpf.Close(); err != nil {
 		return "", err
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		// Windows does not always replace an existing destination.
 		_ = os.Remove(path)
 		if retry := os.Rename(tmp, path); retry != nil {
-			_ = os.Remove(tmp)
-			return "", retry
+			// Keep a usable report even if the rename is not atomic.
+			if werr := os.WriteFile(path, []byte(text), 0o600); werr != nil {
+				return "", retry
+			}
 		}
 	}
 	return path, nil

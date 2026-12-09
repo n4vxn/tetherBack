@@ -8,15 +8,19 @@ import (
 )
 
 func TestSanitize(t *testing.T) {
-	in := "url https://example.com/private user /Users/naveen/file udid b68c763becbd390ec03484a6ded195d25e3f7c0c\x1b[31m"
+	in := "url https://example.com/private file:///Users/naveen/a user /Users/naveen/file " +
+		"lookup ads.example.com win C:/Users/John Doe/file serial C39ABCDEFGHI " +
+		"modern 00008101-001A2B3C4E5F6789 udid b68c763becbd390ec03484a6ded195d25e3f7c0c\x1b[31m"
 	out := Sanitize(in)
-	for _, bad := range []string{"https://", "naveen", "b68c763becbd390ec03484a6ded195d25e3f7c0c"} {
+	for _, bad := range []string{"https://", "file:///", "naveen", "ads.example.com", "John Doe", "C39ABCDEFGHI", "00008101-001A2B3C4E5F6789", "b68c763becbd390ec03484a6ded195d25e3f7c0c"} {
 		if strings.Contains(out, bad) {
 			t.Fatalf("sanitize left %q in %q", bad, out)
 		}
 	}
-	if !strings.Contains(out, "b68c76…7c0c") || !strings.Contains(out, "<redacted-url>") {
-		t.Fatalf("unexpected sanitized output: %q", out)
+	for _, want := range []string{"<redacted-url>", "~", "C39ABC…FGHI", "000081…6789", "b68c76…7c0c"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("sanitized output missing %q: %q", want, out)
+		}
 	}
 }
 

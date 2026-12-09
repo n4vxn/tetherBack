@@ -19,8 +19,10 @@ type DeviceReport struct {
 
 // CollectDeviceReport reads the target profile and the tail of the device logs
 // over USB SSH. The caller should apply a deadline to ctx.
-func CollectDeviceReport(ctx context.Context, udid, password string) (DeviceReport, error) {
-	mux := usbmux.New()
+func CollectDeviceReport(ctx context.Context, mux *usbmux.Client, udid, password string) (DeviceReport, error) {
+	if mux == nil {
+		mux = usbmux.New()
+	}
 	dev, err := mux.Find(udid, false)
 	if err != nil {
 		return DeviceReport{}, err
@@ -57,7 +59,11 @@ func lastLines(s string, n int) []string {
 	if s == "" {
 		return nil
 	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
 	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
+	}
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}

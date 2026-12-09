@@ -33,8 +33,8 @@ func deviceViewFrom(d usbmux.Device) deviceView {
 
 // buildReportText collects the report inputs and returns the Markdown report.
 // It never prints or stores an SSH password.
-func buildReportText(c *commonFlags, dev deviceView, checks []string, sshPassword string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+func buildReportText(parent context.Context, c *commonFlags, dev deviceView, checks []string, sshPassword string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 
 	cfg := settings.Get()
@@ -50,7 +50,7 @@ func buildReportText(c *commonFlags, dev deviceView, checks []string, sshPasswor
 	profile := ""
 	var deviceLogs []report.LogSection
 	if dev.UDID != "" {
-		dr, err := installer.CollectDeviceReport(ctx, dev.UDID, sshPassword)
+		dr, err := installer.CollectDeviceReport(ctx, c.client(), dev.UDID, sshPassword)
 		if err != nil {
 			profile = "Device profile/logs not collected: " + err.Error()
 		} else {
@@ -93,31 +93,36 @@ func buildReportText(c *commonFlags, dev deviceView, checks []string, sshPasswor
 
 // emitDoctorReport prints and optionally saves/copies a report.
 func emitDoctorReport(cmd *cobra.Command, c *commonFlags, dev deviceView, checks []string, sshPassword string, printReport, save, copyReport bool) error {
-	text, err := buildReportText(c, dev, checks, sshPassword)
+	text, err := buildReportText(context.Background(), c, dev, checks, sshPassword)
 	if err != nil {
 		return err
 	}
 	if printReport {
 		fmt.Fprintln(cmd.OutOrStdout(), text)
 	}
-	if save || copyReport {
+	var result error
+	if save {
 		if path, err := report.Save(text); err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "report save failed: %v\n", err)
-		} else if save {
+			result = err
+		} else {
 			fmt.Fprintf(cmd.ErrOrStderr(), "report saved: %s\n", path)
 		}
-		if copyReport {
-			if err := report.Copy(text); err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "report clipboard copy failed: %v\n", err)
-			} else {
-				fmt.Fprintln(cmd.ErrOrStderr(), "report copied to clipboard")
+	}
+	if copyReport {
+		if err := report.Copy(text); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "report clipboard copy failed: %v\n", err)
+			if result == nil {
+				result = err
 			}
+		} else {
+			fmt.Fprintln(cmd.ErrOrStderr(), "report copied to clipboard")
 		}
 	}
 	if hostLog != nil {
 		hostLog.Printf("doctor report generated")
 	}
-	return nil
+	return result
 }
 
 func valueOr(s, fallback string) string {

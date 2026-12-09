@@ -78,7 +78,7 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 		if first[0] == 0x16 { // TLS handshake record
 			cfg, err := p.ca.ServerTLSConfig(host)
 			if err != nil {
-				p.opts.Logf("SOCKS CA config failed: %v", err)
+				p.opts.Logf("SOCKS CA config failed")
 				return
 			}
 			tlsConn := tls.Server(&bufferedConn{Conn: c, r: br}, cfg)

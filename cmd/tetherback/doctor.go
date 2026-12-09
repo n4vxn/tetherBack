@@ -123,7 +123,13 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 	}
 
 	if reportMode {
-		return emit(view)
+		if err := emit(view); err != nil {
+			return err
+		}
+		if failures > 0 {
+			return fmt.Errorf("doctor: %d check(s) failed", failures)
+		}
+		return nil
 	}
 	if failures > 0 {
 		return fmt.Errorf("doctor: %d check(s) failed", failures)

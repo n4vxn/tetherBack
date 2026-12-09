@@ -54,6 +54,7 @@ func Open(path string) (*Logger, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = f.Chmod(0o600)
 	l := &Logger{path: path, f: f}
 	return l, nil
 }
@@ -93,18 +94,28 @@ func (l *Logger) trimLocked() {
 	if _, err := l.f.ReadAt(buf, st.Size()-keep); err != nil {
 		return
 	}
-	tmp := l.path + ".tmp"
-	if err := os.WriteFile(tmp, buf, 0o600); err != nil {
+	tmpf, err := os.CreateTemp(filepath.Dir(l.path), ".tetherback-log-*")
+	if err != nil {
+		return
+	}
+	tmp := tmpf.Name()
+	defer func() { _ = os.Remove(tmp) }()
+	_ = tmpf.Chmod(0o600)
+	if _, err := tmpf.Write(buf); err != nil {
+		tmpf.Close()
+		return
+	}
+	if err := tmpf.Close(); err != nil {
 		return
 	}
 	_ = l.f.Close()
 	l.f = nil
 	if err := os.Rename(tmp, l.path); err != nil {
+		// Windows does not always replace an existing destination. If the
+		// fallback also fails, keep the tail content so logging stays usable.
 		_ = os.Remove(l.path)
 		if retry := os.Rename(tmp, l.path); retry != nil {
-			_ = os.Remove(tmp)
-			l.f, _ = os.OpenFile(l.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
-			return
+			_ = os.WriteFile(l.path, buf, 0o600)
 		}
 	}
 	l.f, _ = os.OpenFile(l.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
@@ -113,6 +124,11 @@ func (l *Logger) trimLocked() {
 // Tail returns the last n non-empty lines, oldest first.
 func (l *Logger) Tail(n int) []string {
 	if l == nil || n <= 0 {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
 		return nil
 	}
 	b, err := os.ReadFile(l.path)

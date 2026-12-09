@@ -30,7 +30,7 @@ type Options struct {
 	Config   *config.Store
 	History  *history.Store
 	HTTPPort int
-	Report   func(context.Context, string, []string) (string, error)
+	Report   func(context.Context, usbmux.Device, string, []string) (string, error)
 	Logf     func(string, ...any)
 }
 
@@ -364,7 +364,7 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 			logf("report requested")
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			text, err := m.opts.Report(ctx, strings.TrimSpace(text), checks)
+			text, err := m.opts.Report(ctx, dev, text, checks)
 			if err != nil {
 				return actionMsg{"report: " + err.Error()}
 			}

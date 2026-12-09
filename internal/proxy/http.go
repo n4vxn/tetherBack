@@ -89,7 +89,7 @@ func (p *Proxy) handleConnect(c net.Conn, br *bufio.Reader, req *http.Request) {
 	// certificate; the host speaks TLS 1.2/1.3 and HTTP/2 upstream.
 	cfg, err := p.ca.ServerTLSConfig(host)
 	if err != nil {
-		p.opts.Logf("TLS server config failed: %v", err)
+		p.opts.Logf("TLS server config failed")
 		return
 	}
 	tlsConn := tls.Server(&bufferedConn{Conn: c, r: br}, cfg)
