@@ -3,12 +3,10 @@
 package ui
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -71,42 +69,6 @@ func ClearLine() { fmt.Print("\r\033[2K") }
 func Spinner(i int) string {
 	frames := []string{"|", "/", "-", "\\"}
 	return frames[i%len(frames)]
-}
-
-func Ask(prompt string, def bool) bool {
-	fmt.Printf("%s [%s]: ", prompt, map[bool]string{true: "Y/n", false: "y/N"}[def])
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	line = strings.ToLower(strings.TrimSpace(line))
-	if line == "" {
-		return def
-	}
-	return strings.HasPrefix(line, "y")
-}
-
-func Password(prompt string) (string, error) {
-	fmt.Print(prompt)
-	b, err := term.ReadPassword(int(os.Stdin.Fd()))
-	fmt.Println()
-	return string(b), err
-}
-
-// PickDevice asks with simple numbered rows when several USB devices exist.
-func PickDevice(devs []usbmux.Device) (usbmux.Device, error) {
-	if len(devs) == 1 {
-		return devs[0], nil
-	}
-	fmt.Println("Multiple USB devices found:")
-	for i, d := range devs {
-		fmt.Printf("  [%d] %-18s %s\n", i+1, d.Model(), d.UDID)
-	}
-	for {
-		fmt.Printf("Select [1-%d]: ", len(devs))
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		var n int
-		if _, err := fmt.Sscanf(strings.TrimSpace(line), "%d", &n); err == nil && n >= 1 && n <= len(devs) {
-			return devs[n-1], nil
-		}
-	}
 }
 
 // WaitDevice polls usbmuxd until one or more USB devices appear.

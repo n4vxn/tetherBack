@@ -3,18 +3,15 @@ package main
 import (
 	"cablenet/internal/mux"
 	"context"
-	"flag"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
-func cmdDevices(args []string) error {
-	fs := flag.NewFlagSet("devices", flag.ContinueOnError)
-	c := addCommon(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+func cmdDevices(cmd *cobra.Command, args []string) error {
+	c := &common
 	devs, err := c.client().ListDevices()
 	if err != nil {
 		return err
@@ -29,12 +26,8 @@ func cmdDevices(args []string) error {
 	return nil
 }
 
-func cmdStatus(args []string) error {
-	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	c := addCommon(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+func cmdStatus(cmd *cobra.Command, args []string) error {
+	c := &common
 	conn, dev, err := c.connect()
 	if err != nil {
 		return err

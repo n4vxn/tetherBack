@@ -16,6 +16,7 @@ import (
 	"cablenet/internal/ui"
 	"cablenet/pkg/installer"
 	"cablenet/pkg/usbmux"
+	"github.com/charmbracelet/huh"
 )
 
 func cmdInteractive() error {
@@ -27,7 +28,7 @@ func cmdInteractive() error {
 	if err != nil {
 		return nil
 	}
-	dev, err := ui.PickDevice(devices)
+	dev, err := huhPickDevice(devices)
 	if err != nil {
 		return err
 	}
@@ -35,7 +36,7 @@ func cmdInteractive() error {
 
 	if !daemonReachable(mux, dev) {
 		fmt.Printf("CableNet isn't installed on \"%s\" yet.\n", dev.Model())
-		if !ui.Ask("Install CableNet onto "+dev.Model()+" over USB?", true) {
+		if !huhConfirm("Install CableNet onto "+dev.Model()+" over USB?", true) {
 			return nil
 		}
 		deb, name := installer.EmbeddedDeb()
@@ -49,7 +50,7 @@ func cmdInteractive() error {
 			Logf: func(format string, a ...any) {
 				fmt.Printf("  "+format+"\n", a...)
 			},
-			PromptPassword: func() (string, error) { return ui.Password("iPod root SSH password: ") },
+			PromptPassword: func() (string, error) { return huhPassword("iPod root SSH password") },
 		})
 		if err != nil {
 			return fmt.Errorf("install failed: %w", err)
@@ -87,7 +88,7 @@ func cmdInteractive() error {
 	keys, err := ui.StartKeys()
 	if err != nil {
 		// No raw mode available: stay useful by running in the foreground.
-		return cmdRun(nil)
+		return fmt.Errorf("raw terminal mode unavailable")
 	}
 	defer keys.Stop()
 
@@ -134,8 +135,8 @@ func cmdInteractive() error {
 			case 'u', 'U':
 				keys.Stop()
 				renderer.Finish()
-				if ui.Ask("Uninstall CableNet from "+dev.Model()+"?", false) {
-					pw, _ := ui.Password("iPod root SSH password: ")
+				if huhConfirm("Uninstall CableNet from "+dev.Model()+"?", false) {
+					pw, _ := huhPassword("iPod root SSH password")
 					if err := installer.Uninstall(ctx, installer.Options{UDID: dev.UDID, Password: pw}); err != nil {
 						fmt.Println("uninstall:", err)
 					} else {
@@ -250,4 +251,54 @@ func quickDoctor(ctx context.Context, mux *usbmux.Client, dev usbmux.Device) {
 		}
 	}
 	_ = ctx
+}
+
+func huhConfirm(title string, def bool) bool {
+	v := def
+	_ = huh.NewForm(huh.NewGroup(
+		huh.NewConfirm().
+			Title(title).
+			Affirmative("Yes").
+			Negative("No").
+			Value(&v).
+			Inline(true),
+	)).Run()
+	return v
+}
+
+func huhPassword(title string) (string, error) {
+	var value string
+	err := huh.NewForm(huh.NewGroup(
+		huh.NewInput().
+			Title(title).
+			Password(true).
+			Value(&value).
+			Inline(true),
+	)).Run()
+	return value, err
+}
+
+func huhPickDevice(devs []usbmux.Device) (usbmux.Device, error) {
+	if len(devs) == 1 {
+		return devs[0], nil
+	}
+	selected := 0
+	var opts []huh.Option[int]
+	for i, d := range devs {
+		opts = append(opts, huh.NewOption(fmt.Sprintf("[%d] %-18s %s", i+1, d.Model(), d.UDID), i))
+	}
+	err := huh.NewForm(huh.NewGroup(
+		huh.NewSelect[int]().
+			Title("Select USB device").
+			Options(opts...).
+			Value(&selected).
+			Inline(true),
+	)).Run()
+	if err != nil {
+		return usbmux.Device{}, err
+	}
+	if selected < 0 || selected >= len(devs) {
+		return usbmux.Device{}, fmt.Errorf("invalid device selection")
+	}
+	return devs[selected], nil
 }

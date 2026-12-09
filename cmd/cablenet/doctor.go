@@ -4,20 +4,17 @@ import (
 	"cablenet/internal/mux"
 	"cablenet/pkg/installer"
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
-func cmdDoctor(args []string) error {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	c := addCommon(fs)
-	probeDaemon := fs.Bool("probe-daemon", false, "open port 62080 (preempts a running cablenet session)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+func cmdDoctor(cmd *cobra.Command, args []string) error {
+	c := &common
+	probeDaemon, _ := cmd.Flags().GetBool("probe-daemon")
 	failures := 0
 	ok := func(name, detail string) { fmt.Printf("[ ok ] %-18s %s\n", name, detail) }
 	warn := func(name, detail string) { fmt.Printf("[warn] %-18s %s\n", name, detail) }
@@ -93,7 +90,7 @@ func cmdDoctor(args []string) error {
 		}
 	}
 
-	if *probeDaemon {
+	if probeDaemon {
 		warn("daemon", "probing 62080 will preempt an active cablenet run")
 		if conn, err := cl.Connect(dev.ID, uint16(c.port)); err != nil {
 			fail("daemon", err.Error())

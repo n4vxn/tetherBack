@@ -64,6 +64,9 @@ restored on disconnect, uninstall, or daemon restart.
 | `pkg/usbmux/` | Pure-Go usbmuxd client, hotplug watcher, pair records |
 | `pkg/installer/` | USB SSH / AFC2 / ramdisk installer and embedded deb |
 | `pkg/dnsproxy/` | Optional AAAA-suppressing DNS forwarder |
+| `internal/adblock/` | Curated tracker/ad hostname list |
+| `internal/app/` | Shared USB session/proxy lifecycle |
+| `internal/ui/` | Inline renderer, spinner, raw key reader |
 | `internal/mux/` | Stream multiplexer over one USB TCP connection |
 | `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
 | `device/src/cablenetd.c` | Daemon core: streams, USB session, control, deb install |

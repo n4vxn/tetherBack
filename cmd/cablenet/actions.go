@@ -5,37 +5,30 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
-func cmdPushURL(args []string) error {
-	fs := flag.NewFlagSet("push-url", flag.ContinueOnError)
-	c := addCommon(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() < 1 {
+func cmdPushURL(cmd *cobra.Command, args []string) error {
+	c := &common
+	if len(args) < 1 {
 		return errors.New("push-url: URL required")
 	}
-	url := fs.Arg(0)
+	url := args[0]
 	if !strings.Contains(url, "://") {
 		url = "http://" + url
 	}
 	return sendControl(c, "openurl\t"+base64.StdEncoding.EncodeToString([]byte(url)))
 }
 
-func cmdClipboard(args []string) error {
-	fs := flag.NewFlagSet("clipboard", flag.ContinueOnError)
-	c := addCommon(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	text := strings.Join(fs.Args(), " ")
+func cmdClipboard(cmd *cobra.Command, args []string) error {
+	c := &common
+	text := strings.Join(args, " ")
 	if text == "" {
 		b, err := io.ReadAll(os.Stdin)
 		if err != nil {

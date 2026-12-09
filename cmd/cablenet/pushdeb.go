@@ -4,13 +4,14 @@ import (
 	"cablenet/internal/mux"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 func waitStreamEOF(st *mux.Stream) ([]byte, error) {
@@ -30,18 +31,14 @@ func waitStreamEOF(st *mux.Stream) ([]byte, error) {
 	}
 }
 
-func cmdPushDeb(args []string) error {
-	fs := flag.NewFlagSet("push-deb", flag.ContinueOnError)
-	c := addCommon(fs)
-	pushOnly := fs.Bool("push-only", false, "copy to Cydia AutoInstall instead of running dpkg")
-	dest := fs.String("dest", "", "destination path for --push-only")
-	if err := fs.Parse(args); err != nil {
-		return err
+func cmdPushDeb(cmd *cobra.Command, args []string) error {
+	c := &common
+	pushOnly, _ := cmd.Flags().GetBool("push-only")
+	dest, _ := cmd.Flags().GetString("dest")
+	if len(args) < 1 {
+		return errors.New("push-deb: .deb file required")
 	}
-	if fs.NArg() < 1 {
-		return errors.New("install: .deb file required")
-	}
-	path := fs.Arg(0)
+	path := args[0]
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -64,9 +61,9 @@ func cmdPushDeb(args []string) error {
 	name := filepath.Base(path)
 	mode := mux.ModeDeb
 	target := name
-	if *pushOnly {
+	if pushOnly {
 		mode = mux.ModeFile
-		target = *dest
+		target = dest
 		if target == "" {
 			target = "/var/root/Media/Cydia/AutoInstall/" + name
 		}

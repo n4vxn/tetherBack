@@ -2,25 +2,19 @@ package main
 
 import (
 	"cablenet/internal/proxy"
-	"flag"
 	"fmt"
+
+	"github.com/spf13/cobra"
 )
 
-func cmdCA(args []string) error {
-	if len(args) > 0 && args[0] == "export" {
-		args = args[1:]
-	}
-	fs := flag.NewFlagSet("ca export", flag.ContinueOnError)
-	dir := fs.String("dir", "cablenet-ca", "output directory")
-	caDir := fs.String("ca-dir", "", "local CA directory")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	ca, err := proxy.LoadOrCreateCA(*caDir)
+func cmdCA(cmd *cobra.Command, args []string) error {
+	dir, _ := cmd.Flags().GetString("dir")
+	caDir, _ := cmd.Flags().GetString("ca-dir")
+	ca, err := proxy.LoadOrCreateCA(caDir)
 	if err != nil {
 		return err
 	}
-	paths, err := ca.Export(*dir)
+	paths, err := ca.Export(dir)
 	if err != nil {
 		return err
 	}

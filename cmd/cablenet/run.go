@@ -4,34 +4,31 @@ import (
 	"cablenet/internal/mux"
 	"cablenet/internal/proxy"
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
+
+	"github.com/spf13/cobra"
 	"strings"
 	"syscall"
 	"time"
 )
 
-func cmdRun(args []string) error {
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	c := addCommon(fs)
-	tlsProxy := fs.Bool("tls-proxy", false, "terminate modern TLS/HTTP2 and modernize content")
-	caDir := fs.String("ca-dir", "", "local CA directory")
-	maxImage := fs.Int("max-image", 1600, "max image dimension (0 disables)")
-	noRewrite := fs.Bool("no-rewrite", false, "terminate TLS but do not rewrite content")
-	noReconnect := fs.Bool("no-reconnect", false, "exit when USB connection drops")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+func cmdRun(cmd *cobra.Command, args []string) error {
+	c := &common
+	tlsProxy, _ := cmd.Flags().GetBool("tls-proxy")
+	caDir, _ := cmd.Flags().GetString("ca-dir")
+	maxImage, _ := cmd.Flags().GetInt("max-image")
+	noRewrite, _ := cmd.Flags().GetBool("no-rewrite")
+	noReconnect, _ := cmd.Flags().GetBool("no-reconnect")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lg := c.logger()
 
 	var ca *proxy.CA
-	if *tlsProxy {
+	if tlsProxy {
 		var err error
-		ca, err = proxy.LoadOrCreateCA(*caDir)
+		ca, err = proxy.LoadOrCreateCA(caDir)
 		if err != nil {
 			return err
 		}
@@ -42,7 +39,7 @@ func cmdRun(args []string) error {
 			fmt.Printf("Or, with the tunnel running, open in iPod Safari: http://cablenet.test/ca.mobileconfig\n")
 		}
 	}
-	p := proxy.New(c.proxyOptions(*tlsProxy, !*noRewrite, *maxImage), ca)
+	p := proxy.New(c.proxyOptions(tlsProxy, !noRewrite, maxImage), ca)
 
 	for {
 		if ctx.Err() != nil {
@@ -53,7 +50,7 @@ func cmdRun(args []string) error {
 			if c.verbose {
 				lg.Printf("waiting for device: %v", err)
 			}
-			if *noReconnect {
+			if noReconnect {
 				return err
 			}
 			if !sleepCtx(ctx, 2*time.Second) {
@@ -93,7 +90,7 @@ func cmdRun(args []string) error {
 		if err := handshake(ctx, sess, lg); err != nil {
 			lg.Printf("handshake failed: %v", err)
 			sess.Close()
-			if *noReconnect {
+			if noReconnect {
 				return err
 			}
 			if !sleepCtx(ctx, 2*time.Second) {
@@ -109,7 +106,7 @@ func cmdRun(args []string) error {
 			sess.Close()
 			return nil
 		}
-		if *noReconnect {
+		if noReconnect {
 			return nil
 		}
 		if !sleepCtx(ctx, time.Second) {
