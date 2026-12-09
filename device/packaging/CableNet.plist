@@ -6,6 +6,7 @@
             "com.apple.WebSheet",
             "com.apple.WebApp",
             "com.apple.AppStore",
+            "com.apple.itunesstored",
             "com.apple.MobileStore",
             "com.apple.MobileMail",
             "com.apple.MobileSMS",
@@ -26,7 +27,8 @@
         );
         Executables = (
             "/usr/bin/apt-get",
-            "/usr/bin/apt"
+            "/usr/bin/apt",
+            "/usr/libexec/itunesstored"
         );
     };
 }

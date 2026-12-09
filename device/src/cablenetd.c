@@ -441,27 +441,6 @@ static void action_write(const char *kind, const char *value) {
     rename(tmp, g_action_path);
 }
 
-static void spawn_killall(const char *name) {
-    pid_t pid = fork();
-    if (pid < 0) return;
-    if (pid == 0) {
-        pid_t grandchild = fork();
-        if (grandchild == 0) {
-            int fd = open("/dev/null", O_RDWR);
-            if (fd >= 0) {
-                dup2(fd, STDIN_FILENO);
-                dup2(fd, STDOUT_FILENO);
-                dup2(fd, STDERR_FILENO);
-                if (fd > 2) close(fd);
-            }
-            execl("/usr/bin/killall", "killall", name, (char *)NULL);
-            _exit(127);
-        }
-        _exit(grandchild < 0 ? 1 : 0);
-    }
-    waitpid(pid, NULL, 0);
-}
-
 static void handle_control(const uint8_t *payload, uint32_t len) {
     if (!payload || len == 0) return;
     char *msg = (char *)malloc(len + 1);
@@ -485,9 +464,6 @@ static void handle_control(const uint8_t *payload, uint32_t len) {
             logmsg("clipboard action queued");
             free(decoded);
         }
-    } else if (strcmp(cmd, "restartsafari") == 0) {
-        spawn_killall("MobileSafari");
-        logmsg("Safari restart requested");
     } else if (strcmp(cmd, "status") == 0) {
         char status[256];
         snprintf(status, sizeof(status), "status\tcablenetd %s pid=%d usb=%d http=%d socks=%d configd=%d",

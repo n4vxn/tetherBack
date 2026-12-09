@@ -4,7 +4,8 @@
  * When cablenetd has an active USB tunnel, this tweak:
  *   1. reports the network as reachable to SCNetworkReachability clients;
  *   2. points CFNetwork / NSURLConnection / Safari at the local HTTP proxy;
- *   3. provides an "open URL" / clipboard bridge from the host.
+ *   3. presents a Wi-Fi-like association for apps that require Wi-Fi;
+ *   4. provides a clipboard bridge from the host.
  *
  * When the tunnel goes away (active file removed or stale), every hook falls
  * back to the original implementation within half a second.
@@ -16,6 +17,7 @@
 #import <CFNetwork/CFNetwork.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#include <objc/runtime.h>
 #include <pthread.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -262,6 +264,97 @@ static CFArrayRef hook_cf_proxies_for_url(CFURLRef url, CFDictionaryRef settings
 }
 
 /* ------------------------------------------------------------------ */
+/* Wi-Fi / CaptiveNetwork presentation                                  */
+/* ------------------------------------------------------------------ */
+
+typedef CFArrayRef (*CNCopySupportedInterfaces_t)(void);
+typedef CFDictionaryRef (*CNCopyCurrentNetworkInfo_t)(CFStringRef);
+
+static CNCopySupportedInterfaces_t orig_cn_supported = NULL;
+static CNCopyCurrentNetworkInfo_t orig_cn_current = NULL;
+
+static CFArrayRef hook_cn_supported(void) {
+    if (cn_active()) {
+        const void *v = CFSTR("en0");
+        return CFArrayCreate(kCFAllocatorDefault, &v, 1, &kCFTypeArrayCallBacks);
+    }
+    return orig_cn_supported ? orig_cn_supported() : NULL;
+}
+
+static CFDictionaryRef hook_cn_current(CFStringRef ifname) {
+    if (cn_active() && ifname && CFStringCompare(ifname, CFSTR("en0"), 0) == kCFCompareEqualTo) {
+        const void *keys[] = { CFSTR("SSID"), CFSTR("BSSID"), CFSTR("SSIDDATA") };
+        const void *vals[] = { CFSTR("CableNet"), CFSTR("00:11:22:33:44:55"), CFSTR("CableNet") };
+        return CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 3,
+            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    }
+    return orig_cn_current ? orig_cn_current(ifname) : NULL;
+}
+
+static IMP orig_wifi_enabled = NULL;
+static IMP orig_wifi_associated = NULL;
+static IMP orig_wifi_powering = NULL;
+static IMP orig_wifi_name = NULL;
+static IMP orig_wifi_bars = NULL;
+
+static BOOL hook_wifi_enabled(id self, SEL _cmd) {
+    if (cn_active()) return YES;
+    return orig_wifi_enabled ? ((BOOL (*)(id, SEL))orig_wifi_enabled)(self, _cmd) : NO;
+}
+
+static BOOL hook_wifi_associated(id self, SEL _cmd) {
+    if (cn_active()) return YES;
+    return orig_wifi_associated ? ((BOOL (*)(id, SEL))orig_wifi_associated)(self, _cmd) : NO;
+}
+
+static BOOL hook_wifi_powering(id self, SEL _cmd) {
+    if (cn_active()) return NO;
+    return orig_wifi_powering ? ((BOOL (*)(id, SEL))orig_wifi_powering)(self, _cmd) : NO;
+}
+
+static id hook_wifi_name(id self, SEL _cmd) {
+    if (cn_active()) return @"CableNet";
+    return orig_wifi_name ? ((id (*)(id, SEL))orig_wifi_name)(self, _cmd) : nil;
+}
+
+static int hook_wifi_bars(id self, SEL _cmd) {
+    if (cn_active()) return 3;
+    return orig_wifi_bars ? ((int (*)(id, SEL))orig_wifi_bars)(self, _cmd) : 0;
+}
+
+static void cn_swizzle(Class cls, const char *name, IMP replacement, IMP *original) {
+    if (!cls) return;
+    Method m = class_getInstanceMethod(cls, sel_registerName(name));
+    if (!m) return;
+    *original = method_getImplementation(m);
+    method_setImplementation(m, replacement);
+}
+
+static void cn_wifi_hooks(void) {
+    void *cn = dlopen("/System/Library/Frameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY | RTLD_GLOBAL);
+    if (cn) {
+        orig_cn_supported = (CNCopySupportedInterfaces_t)dlsym(cn, "CNCopySupportedInterfaces");
+        orig_cn_current = (CNCopyCurrentNetworkInfo_t)dlsym(cn, "CNCopyCurrentNetworkInfo");
+        if (orig_cn_supported && g_MSHookFunction) {
+            g_MSHookFunction((void *)orig_cn_supported, (void *)hook_cn_supported, (void **)&orig_cn_supported);
+        }
+        if (orig_cn_current && g_MSHookFunction) {
+            g_MSHookFunction((void *)orig_cn_current, (void *)hook_cn_current, (void **)&orig_cn_current);
+        }
+    }
+    Class wifi = NSClassFromString(@"SBWiFiManager");
+    if (wifi) {
+        cn_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
+        cn_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
+        cn_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering);
+        cn_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering);
+        cn_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
+        cn_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name);
+        cn_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* SpringBoard action bridge                                            */
 /* ------------------------------------------------------------------ */
 
@@ -397,6 +490,7 @@ static void cn_install_hooks(void) {
     } else {
         cnlog(@"CFNetworkCopyProxiesForURL not found");
     }
+    cn_wifi_hooks();
     cnlog(@"hooks installed");
 }
 

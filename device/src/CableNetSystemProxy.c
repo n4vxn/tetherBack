@@ -136,11 +136,12 @@ static CFStringRef key_global_proxies(void) { return CFSTR("State:/Network/Globa
 static CFStringRef key_service_ipv4(void) { return CFSTR("State:/Network/Service/" CN_SERVICE "/IPv4"); }
 static CFStringRef key_service_if(void)   { return CFSTR("State:/Network/Service/" CN_SERVICE "/Interface"); }
 static CFStringRef key_service_dns(void)  { return CFSTR("State:/Network/Service/" CN_SERVICE "/DNS"); }
+static CFStringRef key_service_proxies(void) { return CFSTR("State:/Network/Service/" CN_SERVICE "/Proxies"); }
 static CFStringRef key_lo0_ipv4(void)     { return CFSTR("State:/Network/Interface/lo0/IPv4"); }
 static CFStringRef key_lo0_link(void)     { return CFSTR("State:/Network/Interface/lo0/Link"); }
 
 static CFArrayRef managed_keys(void) {
-    static const void *keys[8];
+    static const void *keys[9];
     keys[0] = (const void *)key_global_ipv4();
     keys[1] = (const void *)key_global_dns();
     keys[2] = (const void *)key_global_proxies();
@@ -149,7 +150,8 @@ static CFArrayRef managed_keys(void) {
     keys[5] = (const void *)key_service_dns();
     keys[6] = (const void *)key_lo0_ipv4();
     keys[7] = (const void *)key_lo0_link();
-    return CFArrayCreate(kCFAllocatorDefault, keys, 8, &kCFTypeArrayCallBacks);
+    keys[8] = (const void *)key_service_proxies();
+    return CFArrayCreate(kCFAllocatorDefault, keys, 9, &kCFTypeArrayCallBacks);
 }
 
 static CFMutableArrayRef str_array(const char *a, const char *b) {
@@ -317,7 +319,7 @@ static int our_dns(CFPropertyListRef v) {
 }
 
 static int value_is_ours(CFStringRef key, CFPropertyListRef v) {
-    if (key == key_service_ipv4() || key == key_service_if() || key == key_service_dns()) return 1;
+    if (key == key_service_ipv4() || key == key_service_if() || key == key_service_dns() || key == key_service_proxies()) return 1;
     if (key == key_lo0_link()) return 1;
     if (key == key_global_ipv4()) return our_global_ipv4(v);
     if (key == key_global_proxies()) return our_proxies(v);
@@ -344,6 +346,7 @@ static void cleanup_ours(SCDynamicStoreRef store) {
     remove_value(store, key_service_ipv4());
     remove_value(store, key_service_if());
     remove_value(store, key_service_dns());
+    remove_value(store, key_service_proxies());
     remove_value(store, key_lo0_link());
 
     if (global_ours) {
@@ -455,6 +458,7 @@ int cn_system_proxy_restore(const char *state_dir) {
     remove_value(store, key_service_ipv4());
     remove_value(store, key_service_if());
     remove_value(store, key_service_dns());
+    remove_value(store, key_service_proxies());
     remove_value(store, key_lo0_link());
 
     CFStringRef simpleKeys[] = { key_global_dns(), key_global_proxies(), key_lo0_ipv4(), key_lo0_link() };
@@ -500,6 +504,7 @@ int cn_system_proxy_enable(int port, const char *state_dir) {
     if (apply_owned(store, key_service_ipv4(), build_service_ipv4()) != 0) goto fail;
     if (apply_owned(store, key_service_if(), build_service_interface()) != 0) goto fail;
     if (apply_owned(store, key_service_dns(), build_global_dns()) != 0) goto fail;
+    if (apply_owned(store, key_service_proxies(), build_proxies(port)) != 0) goto fail;
     if (apply_owned(store, key_lo0_ipv4(), build_lo0_ipv4()) != 0) goto fail;
     if (apply_owned(store, key_lo0_link(), build_lo0_link()) != 0) goto fail;
 

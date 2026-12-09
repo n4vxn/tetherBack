@@ -246,19 +246,6 @@ optional sinkhole list):
   loss.
 - AFC2 and SSH uploads are cleaned up on success or failure.
 
-## Troubleshooting: Safari says "cannot connect to server"
-
-iOS 3.1.3 Safari caches proxy/reachability state per process. If Safari was
-already open before the tunnel came up, it can keep using stale state even
-though CableNet is healthy. Fix it without respringing:
-
-```sh
-cablenet fix-safari
-```
-
-or use **Main → Fix Safari connection (restart Safari)** in the TUI. Then open
-Safari again. Start the CLI before Safari when possible.
-
 ## Notes and limitations
 
 - The iPod must be jailbroken for `cablenetd` and the LaunchDaemon.

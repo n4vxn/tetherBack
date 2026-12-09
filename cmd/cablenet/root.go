@@ -48,7 +48,6 @@ func newRootCmd() *cobra.Command {
 		newDNSCmd(),
 		newCACmd(),
 		newClipboardCmd(),
-		newFixSafariCmd(),
 		newPushDebCmd(),
 		newVersionCmd(),
 	)
@@ -119,10 +118,6 @@ func newCACmd() *cobra.Command {
 
 func newClipboardCmd() *cobra.Command {
 	return &cobra.Command{Use: "clipboard [TEXT]", Aliases: []string{"paste"}, Short: "Set the device clipboard", Args: cobra.ArbitraryArgs, RunE: cmdClipboard}
-}
-
-func newFixSafariCmd() *cobra.Command {
-	return &cobra.Command{Use: "fix-safari", Aliases: []string{"restart-safari"}, Short: "Restart Safari so it picks up the current tunnel state", Args: cobra.NoArgs, RunE: cmdFixSafari}
 }
 
 func newPushDebCmd() *cobra.Command {

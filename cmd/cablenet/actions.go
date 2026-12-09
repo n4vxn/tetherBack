@@ -26,10 +26,6 @@ func cmdClipboard(cmd *cobra.Command, args []string) error {
 	return sendControl(c, "clipboard\t"+base64.StdEncoding.EncodeToString([]byte(text)))
 }
 
-func cmdFixSafari(cmd *cobra.Command, args []string) error {
-	return sendControl(&common, "restartsafari\t")
-}
-
 func sendControl(c *commonFlags, payload string) error {
 	conn, _, err := c.connect()
 	if err != nil {

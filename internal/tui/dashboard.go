@@ -90,12 +90,6 @@ func (m *Model) mainItems() []overviewItem {
 		}},
 		{"Sync clipboard", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
 		{"Show CA profile URL", func(m *Model) tea.Cmd { m.toast = m.opts.CAURL; return nil }},
-		{"Fix Safari connection (restart Safari)", func(m *Model) tea.Cmd {
-			if err := m.opts.App.SendControl("restartsafari\t"); err != nil {
-				return func() tea.Msg { return actionMsg{"restart Safari failed: " + err.Error()} }
-			}
-			return func() tea.Msg { return actionMsg{"Safari restarted — open it again"} }
-		}},
 		{"Uninstall CableNet", func(m *Model) tea.Cmd { return m.act("uninstall") }},
 	}
 }
