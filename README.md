@@ -78,7 +78,7 @@ restored on disconnect, uninstall, or daemon restart.
 | `device/packaging/com.n4vxn.cablenetd.plist` | LaunchDaemon |
 | `scripts/build_device.sh` | Fat armv6 + armv7 build using the 3.1.3 SDK |
 | `scripts/package_deb.sh` | Reversible `.deb` packaging |
-| `tools/` | On-device diagnostic helpers (`cn-url`, `cn-reach`, `cn-ds`, `cn-open`) |
+| `tools/` | On-device diagnostic helpers (`cn-url`, `cn-reach`, `cn-ds`) |
 
 ## Interactive mode
 
@@ -94,16 +94,16 @@ USB devices are attached, and offers to install the embedded `.deb` if
 dashboard (no alternate screen, scrollback preserved):
 
 ```text
-Tabs: **Overview | Doctor | Traffic | Tools | Devices**
+Tabs: **Main | Doctor | Traffic | Devices**
 - `tab` / `←` / `→` switch tabs
 - `↑` / `↓` select actions
 - `enter` activate
 - `r` rerun doctor
 - `q` / `ctrl+c` cleanly stop and restore configd state
 
-Overview cards show USB/ports, live rates, streams, blocked count, and CA URL.
-Doctor, Traffic, and Devices use scrollable viewports. Tools provides push URL,
-clipboard, CA profile, reinstall, and uninstall actions. Explicit commands
+Main cards show USB/ports, live rates, streams, and blocked count. Main also
+contains the ad-blocker toggle plus clipboard, CA profile, and uninstall actions.
+Doctor, Traffic, and Devices use scrollable viewports. Explicit commands
 (`cablenet run`, `cablenet install`, `cablenet doctor`, `cablenet dns`) still
 work for scripts.
 
@@ -185,7 +185,6 @@ cablenet run        [--tls-proxy] [--device UDID] [--port 62080]
 cablenet status
 cablenet devices
 cablenet ca export  [--dir DIR]
-cablenet push-url   URL
 cablenet clipboard  [TEXT]
 cablenet install    [--tier auto|ssh|afc2|ramdisk] [--ssh-password PW]
 cablenet push-deb   FILE.deb [--push-only]

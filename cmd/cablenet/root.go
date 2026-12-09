@@ -47,7 +47,6 @@ func newRootCmd() *cobra.Command {
 		newDoctorCmd(),
 		newDNSCmd(),
 		newCACmd(),
-		newPushURLCmd(),
 		newClipboardCmd(),
 		newPushDebCmd(),
 		newVersionCmd(),
@@ -115,10 +114,6 @@ func newCACmd() *cobra.Command {
 	exp.Flags().String("ca-dir", "", "local CA directory")
 	ca.AddCommand(exp)
 	return ca
-}
-
-func newPushURLCmd() *cobra.Command {
-	return &cobra.Command{Use: "push-url URL", Aliases: []string{"url"}, Short: "Open a URL on the device", Args: cobra.ExactArgs(1), RunE: cmdPushURL}
 }
 
 func newClipboardCmd() *cobra.Command {

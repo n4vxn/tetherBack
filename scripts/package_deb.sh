@@ -21,7 +21,6 @@ mkdir -p "$ROOT/usr/bin" \
 
 install -m 0755 build/device/cablenetd "$ROOT/usr/bin/cablenetd"
 install -m 0755 build/device/CableNet.dylib "$ROOT/Library/MobileSubstrate/DynamicLibraries/CableNet.dylib"
-install -m 0755 build/device/cn-open "$ROOT/usr/bin/cn-open"
 install -m 0644 build/device/CableNet.plist "$ROOT/Library/MobileSubstrate/DynamicLibraries/CableNet.plist"
 install -m 0644 build/device/com.n4vxn.cablenetd.plist "$ROOT/Library/LaunchDaemons/com.n4vxn.cablenetd.plist"
 install -m 0644 build/device/com.n4vxn.cablenet.plist "$ROOT/var/mobile/Library/Preferences/com.n4vxn.cablenet.plist"

@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"cablenet/internal/app"
-	"cablenet/internal/urlutil"
 	"cablenet/pkg/installer"
 	"cablenet/pkg/usbmux"
 )
@@ -44,7 +43,7 @@ var (
 	cursor     = lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Bold(true)
 )
 
-var tabs = []string{"Overview", "Doctor", "Traffic", "Tools", "Devices"}
+var tabs = []string{"Main", "Doctor", "Traffic", "Devices"}
 
 type Model struct {
 	opts Options
@@ -78,7 +77,7 @@ type overviewItem struct {
 	act   func(*Model) tea.Cmd
 }
 
-func (m *Model) overviewItems() []overviewItem {
+func (m *Model) mainItems() []overviewItem {
 	blocking := m.opts.App.Proxy().Blocking()
 	block := "OFF"
 	if blocking {
@@ -89,12 +88,6 @@ func (m *Model) overviewItems() []overviewItem {
 			m.opts.App.Proxy().SetBlocking(!m.opts.App.Proxy().Blocking())
 			return nil
 		}},
-	}
-}
-
-func (m *Model) toolsItems() []overviewItem {
-	return []overviewItem{
-		{"Open URL on iPod", func(m *Model) tea.Cmd { m.startInput("url"); return nil }},
 		{"Sync clipboard", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
 		{"Show CA profile URL", func(m *Model) tea.Cmd { m.toast = m.opts.CAURL; return nil }},
 		{"Uninstall CableNet", func(m *Model) tea.Cmd { return m.act("uninstall") }},
@@ -225,9 +218,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) currentItems() []overviewItem {
 	switch m.tab {
 	case 0:
-		return m.overviewItems()
-	case 3:
-		return m.toolsItems()
+		return m.mainItems()
 	}
 	return nil
 }
@@ -237,11 +228,7 @@ func (m *Model) startInput(kind string) {
 	m.inputFor = kind
 	m.input.SetValue("")
 	m.input.Focus()
-	if kind == "url" {
-		m.input.Placeholder = "https://example.com"
-	} else {
-		m.input.Placeholder = "text for the iPod clipboard"
-	}
+	m.input.Placeholder = "text for the iPod clipboard"
 }
 
 func (m *Model) sendInput(kind, text string) tea.Cmd {
@@ -249,16 +236,7 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" {
 			return actionMsg{"nothing to send"}
 		}
-		var payload string
-		if kind == "url" {
-			normalized, err := urlutil.Normalize(text)
-			if err != nil {
-				return actionMsg{"invalid URL: " + err.Error()}
-			}
-			payload = "openurl\t" + base64.StdEncoding.EncodeToString([]byte(normalized))
-		} else {
-			payload = "clipboard\t" + base64.StdEncoding.EncodeToString([]byte(text))
-		}
+		payload := "clipboard\t" + base64.StdEncoding.EncodeToString([]byte(text))
 		if err := m.opts.App.SendControl(payload); err != nil {
 			return actionMsg{"send failed: " + err.Error()}
 		}
@@ -296,7 +274,7 @@ func (m *Model) refreshViewport() {
 	case 2:
 		m.viewport.SetContent(strings.Join(m.traffic, "\n"))
 		m.viewport.GotoBottom()
-	case 4:
+	case 3:
 		var b strings.Builder
 		for _, d := range m.devices {
 			fmt.Fprintf(&b, "%d  %-18s %s\n", d.ID, d.Model(), d.UDID)
@@ -381,14 +359,12 @@ func (m Model) View() string {
 	}
 	switch m.tab {
 	case 0:
-		b.WriteString(m.overviewView())
+		b.WriteString(m.mainView())
 	case 1:
 		b.WriteString(m.viewport.View())
 	case 2:
 		b.WriteString(m.viewport.View())
 	case 3:
-		b.WriteString(m.toolsView())
-	case 4:
 		b.WriteString(m.viewport.View())
 	}
 	if m.toast != "" {
@@ -411,7 +387,7 @@ func (m Model) headerText() string {
 		prefix, m.status.Streams, rate(m.downRate), rate(m.upRate))
 }
 
-func (m Model) overviewView() string {
+func (m Model) mainView() string {
 	st := m.status
 	cards := lipgloss.JoinHorizontal(lipgloss.Top,
 		boxStyle.Render(fmt.Sprintf("USB & PORTS\nProxy :8080  SOCKS :1080  DNS :53\nStreams: %d/256", st.Streams)),
@@ -419,7 +395,7 @@ func (m Model) overviewView() string {
 		boxStyle.Render(fmt.Sprintf("LIVE METRICS\n↓ %s/s   ↑ %s/s\nBlocked: %d", rate(m.downRate), rate(m.upRate), st.Blocked)),
 	)
 	var menu strings.Builder
-	for i, item := range m.overviewItems() {
+	for i, item := range m.mainItems() {
 		line := "  " + item.label
 		if i == m.menu {
 			line = cursor.Render("› ") + item.label
@@ -427,18 +403,6 @@ func (m Model) overviewView() string {
 		menu.WriteString(line + "\n")
 	}
 	return cards + "\n\n" + menu.String()
-}
-
-func (m Model) toolsView() string {
-	var menu strings.Builder
-	for i, item := range m.toolsItems() {
-		line := "  " + item.label
-		if i == m.menu {
-			line = cursor.Render("› ") + item.label
-		}
-		menu.WriteString(line + "\n")
-	}
-	return "TOOLS\n\n" + menu.String()
 }
 
 func rate(bps float64) string {

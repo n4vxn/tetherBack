@@ -35,7 +35,6 @@ echo "== archs: $ARCHS"
 
 DAEMON_SLICES=()
 TWEAK_SLICES=()
-CNOPEN_SLICES=()
 for ARCH in $ARCHS; do
   echo "== compiling $ARCH"
   TARGET="$ARCH-apple-darwin9"
@@ -52,24 +51,17 @@ for ARCH in $ARCHS; do
     -framework Foundation -framework UIKit -framework SystemConfiguration \
     -framework CFNetwork -lSystem
 
-  clang -target "$TARGET" "${COMMON_CFLAGS[@]}" -fno-objc-arc -fobjc-runtime=macosx-10.5 \
-    tools/cn-open.m -o "$OBJ/cn-open-$ARCH" \
-    -framework Foundation -lSystem
-
   DAEMON_SLICES+=("$OBJ/cablenetd-$ARCH")
   TWEAK_SLICES+=("$OBJ/CableNet-$ARCH.dylib")
-  CNOPEN_SLICES+=("$OBJ/cn-open-$ARCH")
 done
 
 lipo -create "${DAEMON_SLICES[@]}" -output "$OUT/cablenetd"
 lipo -create "${TWEAK_SLICES[@]}" -output "$OUT/CableNet.dylib"
-lipo -create "${CNOPEN_SLICES[@]}" -output "$OUT/cn-open"
 
 if command -v ldid >/dev/null 2>&1; then
   echo "== signing"
   ldid -S "$OUT/cablenetd" || true
   ldid -S "$OUT/CableNet.dylib" || true
-  ldid -S "$OUT/cn-open" || true
 else
   echo "note: ldid not found; binaries are unsigned" >&2
 fi
@@ -79,7 +71,7 @@ cp device/packaging/com.n4vxn.cablenetd.plist "$OUT/com.n4vxn.cablenetd.plist"
 cp device/packaging/com.n4vxn.cablenet.plist "$OUT/com.n4vxn.cablenet.plist"
 
 echo "== built"
-file "$OUT/cablenetd" "$OUT/CableNet.dylib" "$OUT/cn-open"
+file "$OUT/cablenetd" "$OUT/CableNet.dylib"
 lipo -info "$OUT/cablenetd"
 lipo -info "$OUT/CableNet.dylib"
 otool -L "$OUT/cablenetd"

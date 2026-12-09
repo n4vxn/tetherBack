@@ -13,7 +13,7 @@ func TestViewRendersTabsAndCards(t *testing.T) {
 	m.width, m.height = 100, 30
 	m.viewport.Width, m.viewport.Height = 98, 20
 	out := m.View()
-	for _, want := range []string{"CABLENET", "Overview", "Doctor", "Traffic", "Tools", "Devices", "USB & PORTS"} {
+	for _, want := range []string{"CABLENET", "Main", "Doctor", "Traffic", "Devices", "USB & PORTS"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("view missing %q:\n%s", want, out)
 		}

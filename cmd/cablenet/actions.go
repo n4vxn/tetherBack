@@ -2,10 +2,8 @@ package main
 
 import (
 	"cablenet/internal/mux"
-	"cablenet/internal/urlutil"
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,18 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 )
-
-func cmdPushURL(cmd *cobra.Command, args []string) error {
-	c := &common
-	if len(args) < 1 {
-		return errors.New("push-url: URL required")
-	}
-	url, err := urlutil.Normalize(args[0])
-	if err != nil {
-		return err
-	}
-	return sendControl(c, "openurl\t"+base64.StdEncoding.EncodeToString([]byte(url)))
-}
 
 func cmdClipboard(cmd *cobra.Command, args []string) error {
 	c := &common
