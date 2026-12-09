@@ -318,13 +318,7 @@ static CFArrayRef hook_cf_proxies_for_url(CFURLRef url, CFDictionaryRef settings
 - (void)perform:(NSDictionary *)action {
     NSString *kind = [action objectForKey:@"kind"];
     NSString *value = [action objectForKey:@"value"];
-    if ([kind isEqualToString:@"OPENURL"]) {
-        NSURL *url = [NSURL URLWithString:value];
-        if (url) {
-            cnlog(@"opening URL %@", value);
-            [[UIApplication sharedApplication] openURL:url];
-        }
-    } else if ([kind isEqualToString:@"CLIPBOARD"]) {
+    if ([kind isEqualToString:@"CLIPBOARD"]) {
         cnlog(@"setting clipboard (%lu chars)", (unsigned long)[value length]);
         [[UIPasteboard generalPasteboard] setString:value];
     }

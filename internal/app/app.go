@@ -62,6 +62,7 @@ func New(opts Options) *App {
 	}, opts.CA)
 	if opts.Blocklist != nil {
 		p.SetBlocklist(opts.Blocklist)
+		p.SetBlocking(true)
 	}
 	return &App{opts: opts, mux: usbmux.New(), proxy: p}
 }

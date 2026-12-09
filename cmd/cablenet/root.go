@@ -104,6 +104,7 @@ func newDNSCmd() *cobra.Command {
 	f.String("listen", "127.0.0.1:53", "listen address")
 	f.String("upstream", "1.1.1.1:53", "upstream resolver")
 	f.String("block", "", "comma-separated domains to sinkhole")
+	f.Bool("adblock", false, "use the bundled tracker/ad hostname list")
 	return cmd
 }
 

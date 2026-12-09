@@ -441,6 +441,27 @@ static void action_write(const char *kind, const char *value) {
     rename(tmp, g_action_path);
 }
 
+static void spawn_cn_open(const char *url) {
+    pid_t pid = fork();
+    if (pid < 0) return;
+    if (pid == 0) {
+        pid_t grandchild = fork();
+        if (grandchild == 0) {
+            int fd = open("/dev/null", O_RDWR);
+            if (fd >= 0) {
+                dup2(fd, STDIN_FILENO);
+                dup2(fd, STDOUT_FILENO);
+                dup2(fd, STDERR_FILENO);
+                if (fd > 2) close(fd);
+            }
+            execl("/usr/bin/cn-open", "cn-open", url, (char *)NULL);
+            _exit(127);
+        }
+        _exit(grandchild < 0 ? 1 : 0);
+    }
+    waitpid(pid, NULL, 0);
+}
+
 static void handle_control(const uint8_t *payload, uint32_t len) {
     if (!payload || len == 0) return;
     char *msg = (char *)malloc(len + 1);
@@ -460,9 +481,14 @@ static void handle_control(const uint8_t *payload, uint32_t len) {
         uint8_t *decoded = NULL;
         size_t dlen = 0;
         if (base64_decode(arg, &decoded, &dlen) == 0) {
-            action_write(strcmp(cmd, "openurl") == 0 ? "OPENURL" : "CLIPBOARD", (char *)decoded);
+            if (strcmp(cmd, "openurl") == 0) {
+                spawn_cn_open((char *)decoded);
+                logmsg("openurl dispatched to cn-open");
+            } else {
+                action_write("CLIPBOARD", (char *)decoded);
+                logmsg("clipboard action queued");
+            }
             free(decoded);
-            logmsg("action %s queued", cmd);
         }
     } else if (strcmp(cmd, "status") == 0) {
         char status[256];

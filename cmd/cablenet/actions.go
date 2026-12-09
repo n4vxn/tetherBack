@@ -2,6 +2,7 @@ package main
 
 import (
 	"cablenet/internal/mux"
+	"cablenet/internal/urlutil"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -19,9 +20,9 @@ func cmdPushURL(cmd *cobra.Command, args []string) error {
 	if len(args) < 1 {
 		return errors.New("push-url: URL required")
 	}
-	url := args[0]
-	if !strings.Contains(url, "://") {
-		url = "http://" + url
+	url, err := urlutil.Normalize(args[0])
+	if err != nil {
+		return err
 	}
 	return sendControl(c, "openurl\t"+base64.StdEncoding.EncodeToString([]byte(url)))
 }

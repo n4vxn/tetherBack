@@ -81,15 +81,16 @@ func (p *Proxy) blocked(hostport string) bool {
 	h := hostOnly(hostport)
 	p.blockMu.RLock()
 	defer p.blockMu.RUnlock()
-	if _, ok := p.blocklist[h]; ok {
-		return true
-	}
-	for d := range p.blocklist {
-		if strings.HasSuffix(h, "."+d) {
+	for {
+		if _, ok := p.blocklist[h]; ok {
 			return true
 		}
+		i := strings.IndexByte(h, '.')
+		if i < 0 {
+			return false
+		}
+		h = h[i+1:]
 	}
-	return false
 }
 
 // SetLogger installs a logger after construction.

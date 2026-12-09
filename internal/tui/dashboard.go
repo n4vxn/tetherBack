@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"cablenet/internal/app"
+	"cablenet/internal/urlutil"
 	"cablenet/pkg/installer"
 	"cablenet/pkg/usbmux"
 )
@@ -88,27 +89,15 @@ func (m *Model) overviewItems() []overviewItem {
 			m.opts.App.Proxy().SetBlocking(!m.opts.App.Proxy().Blocking())
 			return nil
 		}},
-		{"Run doctor", func(m *Model) tea.Cmd { m.tab = 1; return m.runDoctor() }},
-		{"Open URL on iPod…", func(m *Model) tea.Cmd { m.startInput("url"); return nil }},
-		{"Sync clipboard…", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
-		{"Show CA profile URL", func(m *Model) tea.Cmd {
-			m.toast = "Open in iPod Safari: " + m.opts.CAURL
-			return nil
-		}},
-		{"Reinstall CableNet (CLI fallback)", func(m *Model) tea.Cmd {
-			return m.act("reinstall")
-		}},
-		{"Uninstall CableNet", func(m *Model) tea.Cmd { return m.act("uninstall") }},
 	}
 }
 
 func (m *Model) toolsItems() []overviewItem {
 	return []overviewItem{
-		{"Push URL to iPod", func(m *Model) tea.Cmd { m.startInput("url"); return nil }},
-		{"Set iPod clipboard", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
-		{"CA profile URL", func(m *Model) tea.Cmd { m.toast = m.opts.CAURL; return nil }},
-		{"Reinstall (run cablenet install in a shell)", func(m *Model) tea.Cmd { m.toast = "Run: cablenet install --ssh-password <pw>"; return nil }},
-		{"Uninstall (uses USB SSH, alpine first)", func(m *Model) tea.Cmd { return m.act("uninstall") }},
+		{"Open URL on iPod", func(m *Model) tea.Cmd { m.startInput("url"); return nil }},
+		{"Sync clipboard", func(m *Model) tea.Cmd { m.startInput("clipboard"); return nil }},
+		{"Show CA profile URL", func(m *Model) tea.Cmd { m.toast = m.opts.CAURL; return nil }},
+		{"Uninstall CableNet", func(m *Model) tea.Cmd { return m.act("uninstall") }},
 	}
 }
 
@@ -262,7 +251,11 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 		}
 		var payload string
 		if kind == "url" {
-			payload = "openurl\t" + base64.StdEncoding.EncodeToString([]byte(text))
+			normalized, err := urlutil.Normalize(text)
+			if err != nil {
+				return actionMsg{"invalid URL: " + err.Error()}
+			}
+			payload = "openurl\t" + base64.StdEncoding.EncodeToString([]byte(normalized))
 		} else {
 			payload = "clipboard\t" + base64.StdEncoding.EncodeToString([]byte(text))
 		}
@@ -401,23 +394,27 @@ func (m Model) View() string {
 	if m.toast != "" {
 		b.WriteString("\n\n" + dimStyle.Render(m.toast))
 	}
-	b.WriteString("\n\n" + dimStyle.Render("[tab/←→] tabs  [↑↓] select  [enter] activate  [r] doctor  [q] quit"))
+	help := "[tab/←→] tabs  [↑↓] select  [enter] activate  [q] quit"
+	if m.tab == 1 {
+		help = "[tab/←→] tabs  [↑↓] scroll  [r] refresh  [q] quit"
+	}
+	b.WriteString("\n\n" + dimStyle.Render(help))
 	return b.String()
 }
 
 func (m Model) headerText() string {
-	state := okStyle.Render("● ONLINE")
+	prefix := fmt.Sprintf("CABLENET  %s", m.opts.Device.Model())
 	if !m.status.Connected {
-		state = warnStyle.Render("○ RECONNECTING")
+		prefix = fmt.Sprintf("○ RECONNECTING  %s", m.opts.Device.Model())
 	}
-	return fmt.Sprintf("%s  %s  streams=%d  ↓ %s/s  ↑ %s/s",
-		state, m.opts.Device.Model(), m.status.Streams, rate(m.downRate), rate(m.upRate))
+	return fmt.Sprintf("%s  streams=%d  ↓ %s/s  ↑ %s/s",
+		prefix, m.status.Streams, rate(m.downRate), rate(m.upRate))
 }
 
 func (m Model) overviewView() string {
 	st := m.status
 	cards := lipgloss.JoinHorizontal(lipgloss.Top,
-		boxStyle.Render(fmt.Sprintf("USB & PORTS\nProxy :8080  SOCKS :1080  DNS :53\nStreams: %d/256  Blocked: %d", st.Streams, st.Blocked)),
+		boxStyle.Render(fmt.Sprintf("USB & PORTS\nProxy :8080  SOCKS :1080  DNS :53\nStreams: %d/256", st.Streams)),
 		" ",
 		boxStyle.Render(fmt.Sprintf("LIVE METRICS\n↓ %s/s   ↑ %s/s\nBlocked: %d", rate(m.downRate), rate(m.upRate), st.Blocked)),
 	)
@@ -429,7 +426,7 @@ func (m Model) overviewView() string {
 		}
 		menu.WriteString(line + "\n")
 	}
-	return cards + "\n\n" + menu.String() + "\n" + dimStyle.Render("CA profile: "+m.opts.CAURL)
+	return cards + "\n\n" + menu.String()
 }
 
 func (m Model) toolsView() string {
@@ -441,7 +438,7 @@ func (m Model) toolsView() string {
 		}
 		menu.WriteString(line + "\n")
 	}
-	return "TOOLS\n\n" + menu.String() + "\n" + dimStyle.Render("CA profile: "+m.opts.CAURL)
+	return "TOOLS\n\n" + menu.String()
 }
 
 func rate(bps float64) string {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cablenet/internal/adblock"
 	"cablenet/pkg/dnsproxy"
 	"context"
 	"fmt"
@@ -16,7 +17,11 @@ func cmdDNS(cmd *cobra.Command, args []string) error {
 	listen, _ := cmd.Flags().GetString("listen")
 	upstream, _ := cmd.Flags().GetString("upstream")
 	block, _ := cmd.Flags().GetString("block")
+	useAdblock, _ := cmd.Flags().GetBool("adblock")
 	blocked := map[string]struct{}{}
+	if useAdblock {
+		blocked = adblock.Domains()
+	}
 	for _, d := range strings.Split(block, ",") {
 		d = strings.ToLower(strings.TrimSpace(d))
 		if d != "" {
