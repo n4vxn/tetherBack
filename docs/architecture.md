@@ -120,8 +120,14 @@ across the supported range:
   `SCDynamicStoreCopyProxies`, and `SCDynamicStoreCopyValue`.
 - `CFNetwork` still exports `CFNetworkCopySystemProxySettings`,
   `CFNetworkCopyProxiesForURL`, and `CFNetworkCopyProxiesForAutoConfigurationScript`.
+  On 9.3.6 the private `__SCNetworkReachabilityGetFlags` is absent and
+  `__CFNetworkCopySystemProxySettings` is non-exported, so only the public
+  symbols are dlsym-able. Internal CFNetwork callers still read configd state.
 - `CaptiveNetwork` moved from `System/Library/Frameworks` to
-  `System/Library/PrivateFrameworks`; the tweak tries both paths.
+  `System/Library/PrivateFrameworks`. Its 9.3.6 exports are the
+  double-underscore `__CNCopySupportedInterfaces` and
+  `__CNCopyCurrentNetworkInfo`; the tweak retries plain, single-underscore,
+  and double-underscore names.
 - SpringBoard's `SBWiFiManager` uses `wiFiEnabled`, `isAssociated`, `isPowered`,
   `currentNetworkName`, and `signalStrengthBars` on iOS 7-9. The tweak swizzles
   both these and the older iPhone OS 3 names.
@@ -132,9 +138,10 @@ across the supported range:
   `System/Library/PrivateFrameworks/iTunesStore.framework/Support`. Both are
   included in the MobileSubstrate filter.
 - The active-tunnel flag is published with Darwin notify
-  (`com.n4vxn.tetherback.active`) because iOS 7+ app containers cannot read
-  `/var/mobile/Media/TetherBack/active`. The file remains as a fallback for
-  older releases.
+  (`com.n4vxn.tetherback.active`) because iOS 7+ app containers cannot reliably
+  read `/var/mobile/Media/TetherBack/active`. The tweak also checks
+  `State:/Network/Global/Proxies` through configd, then falls back to the file
+  for older releases.
 
 This is static evidence from the IPSW. A live 9.3.6 device is still required to
 prove Configd accepts the state on a cellular device, that amfid accepts the

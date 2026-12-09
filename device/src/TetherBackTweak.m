@@ -111,6 +111,35 @@ static void tb_read_prefs(void) {
     }
 }
 
+typedef SCDynamicStoreRef (*TBStoreCreate_t)(CFAllocatorRef, CFStringRef, SCDynamicStoreCallBack, SCDynamicStoreContext *);
+typedef CFPropertyListRef (*TBStoreCopyValue_t)(SCDynamicStoreRef, CFStringRef);
+
+static int tb_configd_active(void) {
+    static SCDynamicStoreRef store = NULL;
+    static TBStoreCreate_t create_fn = NULL;
+    static TBStoreCopyValue_t copy_fn = NULL;
+    static int tried = 0;
+    if (!tried) {
+        tried = 1;
+        create_fn = (TBStoreCreate_t)dlsym(RTLD_DEFAULT, "SCDynamicStoreCreate");
+        copy_fn = (TBStoreCopyValue_t)dlsym(RTLD_DEFAULT, "SCDynamicStoreCopyValue");
+        if (create_fn) {
+            store = create_fn(kCFAllocatorDefault, CFSTR("TetherBackTweak"), NULL, NULL);
+        }
+    }
+    if (!store || !copy_fn) return 0;
+    CFPropertyListRef v = copy_fn(store, CFSTR("State:/Network/Global/Proxies"));
+    if (!v) return 0;
+    int active = 0;
+    if (CFGetTypeID(v) == CFDictionaryGetTypeID()) {
+        CFStringRef proxy = (CFStringRef)CFDictionaryGetValue((CFDictionaryRef)v, CFSTR("HTTPProxy"));
+        active = proxy && CFGetTypeID(proxy) == CFStringGetTypeID() &&
+                 CFStringCompare(proxy, CFSTR("127.0.0.1"), 0) == kCFCompareEqualTo;
+    }
+    CFRelease(v);
+    return active;
+}
+
 static int tb_active(void) {
     if (!g_enabled) return 0;
     time_t now = time(NULL);
@@ -127,6 +156,13 @@ static int tb_active(void) {
             g_cachedActive = 1;
             return 1;
         }
+    }
+
+    /* configd is readable from app sandboxes and also works if a root daemon
+     * and a mobile app cannot share notify state. */
+    if (tb_configd_active()) {
+        g_cachedActive = 1;
+        return 1;
     }
 
     /* Compatibility fallback for older daemons and older iOS releases. */
@@ -298,6 +334,8 @@ typedef CFDictionaryRef (*CNCopyCurrentNetworkInfo_t)(CFStringRef);
 static CNCopySupportedInterfaces_t orig_tb_supported = NULL;
 static CNCopyCurrentNetworkInfo_t orig_tb_current = NULL;
 
+/* iOS 9.3.6 exports these as __CNCopy* (two underscores). Keep the retries:
+ * dlsym adds a leading underscore itself, so the plain name also fails. */
 static void *tb_cn_symbol(void *handle, const char *name) {
     if (!handle || !name) return NULL;
     void *p = dlsym(handle, name);

@@ -55,7 +55,8 @@ The iOS 9 rows were verified statically against the iPhone 4S 9.3.6 IPSW
 proxy symbols, CaptiveNetwork lives in PrivateFrameworks, and SpringBoard uses
 the iOS 7-9 `SBWiFiManager` selector names. iOS 7+ app containers cannot read
 `/var/mobile/Media/TetherBack`, so the active tunnel is published through
-Darwin notify instead. These rows still need live hardware testing.
+Darwin notify, with a configd `State:/Network/Global/Proxies` fallback, instead.
+These rows still need live hardware testing.
 
 Requirements for untested targets:
 
