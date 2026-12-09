@@ -91,11 +91,12 @@ Usage:
   cablenet status     [--device UDID]
   cablenet devices
   cablenet dns        [--listen 127.0.0.1:53] [--upstream 1.1.1.1:53]
-  cablenet doctor     [--device UDID]
+  cablenet doctor     [--device UDID] [--probe-daemon]
   cablenet ca export  [--dir DIR]
   cablenet push-url   URL
   cablenet clipboard  [TEXT]
-  cablenet install    FILE.deb [--push-only]
+  cablenet install    [--tier auto|ssh|afc2|ramdisk] [--ssh-password PW]
+  cablenet push-deb   FILE.deb [--push-only]
   cablenet version
 
 Common flags:
@@ -104,6 +105,13 @@ Common flags:
   --usbmux PATH     usbmuxd socket or host:port (default /var/run/usbmuxd)
   --direct HOST:PORT  bypass usbmuxd and dial cablenetd directly (testing/iproxy)
   --verbose         log each proxied request
+
+install flags:
+  --tier MODE       auto (default), ssh, afc2, or ramdisk
+  --ssh-password PW root SSH password (otherwise keys, alpine, then prompt)
+  --deb PATH        local .deb instead of the embedded payload
+  --reboot --yes    allow AFC2 to request a device reboot
+  --skip-preflight  skip lockdownd model/version validation
 
 run flags:
   --tls-proxy       terminate modern TLS/HTTP2 and modernize web content
