@@ -39,6 +39,8 @@ func (o *Options) logf(format string, args ...any) {
 }
 
 // Install bootstraps the embedded .deb over USB only.
+func usbmuxClient() *usbmux.Client { return usbmux.New() }
+
 func Install(ctx context.Context, opts Options) (Result, error) {
 	if len(opts.Deb) == 0 {
 		return Result{}, errors.New("no .deb payload")

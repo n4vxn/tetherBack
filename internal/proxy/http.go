@@ -15,7 +15,10 @@ import (
 )
 
 func (p *Proxy) HandleHTTP(c net.Conn) {
+	p.stats.Streams.Add(1)
+	defer p.stats.Streams.Add(-1)
 	defer c.Close()
+	c = &countingConn{Conn: c, up: &p.stats.BytesUp, down: &p.stats.BytesDown}
 	br := bufio.NewReaderSize(c, 32<<10)
 	for {
 		req, err := http.ReadRequest(br)
@@ -48,6 +51,11 @@ func (p *Proxy) handleConnect(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	target = net.JoinHostPort(host, port)
 
+	if p.blocked(target) {
+		p.stats.recordBlocked(hostOnly(target))
+		writeSimple(c, http.StatusForbidden, "CableNet: blocked")
+		return
+	}
 	if !p.opts.TLSProxy {
 		up, err := net.DialTimeout("tcp", target, 20*time.Second)
 		if err != nil {
@@ -144,6 +152,11 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 	outReq.Host = outReq.URL.Host
 	if outReq.URL.Scheme == "" {
 		outReq.URL.Scheme = scheme
+	}
+	if p.blocked(outReq.URL.Host) {
+		p.stats.recordBlocked(hostOnly(outReq.URL.Host))
+		writeSimple(c, http.StatusForbidden, "CableNet: blocked")
+		return nil
 	}
 	stripHopHeaders(outReq.Header)
 	outReq.Header.Del("Proxy-Connection")

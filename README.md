@@ -77,6 +77,30 @@ restored on disconnect, uninstall, or daemon restart.
 | `scripts/package_deb.sh` | Reversible `.deb` packaging |
 | `tools/` | On-device diagnostic helpers (`cn-url`, `cn-reach`, `cn-ds`, `cn-open`) |
 
+## Interactive mode
+
+Run the binary with no arguments in a terminal:
+
+```sh
+./build/cablenet
+```
+
+It polls USB, waits for an iPod/iPhone, offers a numbered picker when several
+USB devices are attached, and offers to install the embedded `.deb` if
+`cablenetd` is not running. After setup it drops into a normal-terminal live
+dashboard (no alternate screen, scrollback preserved):
+
+```text
+CABLENET  ● ONLINE  iPod touch 1G  Agent: v1.0
+USB: OK  Proxy :8080  SOCKS :1080  DNS :53  Streams: 4/256
+Down: 340 KB/s  Up: 12 KB/s  Blocked: 14  [d]octor [b]lock-ads [l]og [q]uit
+```
+
+Hotkeys: `d` doctor, `b` toggle ad/tracker blocking, `l` show blocked domains,
+`u` uninstall, `q` cleanly stop the tunnel and restore configd state. Explicit
+commands (`cablenet run`, `cablenet install`, `cablenet doctor`, `cablenet dns`)
+still work for scripts.
+
 ## Quick start
 
 ### 1. Build the host

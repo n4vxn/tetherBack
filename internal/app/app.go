@@ -1,0 +1,161 @@
+// Package app owns the long-lived USB session and proxy lifecycle. Both the
+// scriptable `cablenet run` command and the interactive dashboard use it.
+package app
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"cablenet/internal/mux"
+	"cablenet/internal/proxy"
+	"cablenet/pkg/usbmux"
+)
+
+type Options struct {
+	UDID      string
+	Port      int
+	TLSProxy  bool
+	Rewrite   bool
+	MaxImage  int
+	CA        *proxy.CA
+	Blocklist map[string]struct{}
+	Logf      func(string, ...any)
+}
+
+type App struct {
+	opts  Options
+	mux   *usbmux.Client
+	proxy *proxy.Proxy
+
+	mu        sync.Mutex
+	device    usbmux.Device
+	connected bool
+	since     time.Time
+	session   *mux.Session
+}
+
+func New(opts Options) *App {
+	if opts.Logf == nil {
+		opts.Logf = func(string, ...any) {}
+	}
+	if opts.Port == 0 {
+		opts.Port = 62080
+	}
+	p := proxy.New(proxy.Options{
+		TLSProxy:    opts.TLSProxy,
+		Rewrite:     opts.Rewrite,
+		MaxImageDim: opts.MaxImage,
+		Logf:        opts.Logf,
+	}, opts.CA)
+	if opts.Blocklist != nil {
+		p.SetBlocklist(opts.Blocklist)
+	}
+	return &App{opts: opts, mux: usbmux.New(), proxy: p}
+}
+
+func (a *App) Proxy() *proxy.Proxy { return a.proxy }
+
+func (a *App) Status() (usbmux.Device, bool, time.Time, proxy.StatsSnapshot) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.device, a.connected, a.since, a.proxy.StatsSnapshot()
+}
+
+func (a *App) Run(ctx context.Context) error {
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		dev, err := a.mux.Find(a.opts.UDID, false)
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(2 * time.Second):
+				continue
+			}
+		}
+		conn, err := a.mux.Connect(dev.ID, uint16(a.opts.Port))
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(2 * time.Second):
+				continue
+			}
+		}
+		usbmux.Reset(conn)
+		sess := mux.NewSession(conn, mux.RoleHost, func(st *mux.Stream) {
+			switch st.Mode() {
+			case mux.ModeHTTPProxy:
+				a.proxy.HandleHTTP(st)
+			case mux.ModeSOCKS5:
+				a.proxy.HandleSOCKS(st)
+			default:
+				_ = st.Close()
+			}
+		}, func(b []byte) {
+			a.opts.Logf("device: %s", string(b))
+		})
+		sess.SetLogger(a.opts.Logf)
+		hctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err = sess.Handshake(hctx)
+		cancel()
+		if err != nil {
+			sess.Close()
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(2 * time.Second):
+				continue
+			}
+		}
+		a.mu.Lock()
+		a.device, a.connected, a.since, a.session = dev, true, time.Now(), sess
+		a.mu.Unlock()
+		a.opts.Logf("connected: %s (%s)", dev.UDID, dev.Model())
+		go sess.Keepalive(3*time.Second, 15*time.Second)
+		select {
+		case <-ctx.Done():
+			sess.Close()
+			a.clear()
+			return nil
+		case <-sess.Done():
+			a.opts.Logf("USB connection closed: %v", sess.Err())
+			a.clear()
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (a *App) clear() {
+	a.mu.Lock()
+	a.connected = false
+	a.session = nil
+	a.mu.Unlock()
+}
+
+func (a *App) Close() {
+	a.mu.Lock()
+	s := a.session
+	a.session = nil
+	a.connected = false
+	a.mu.Unlock()
+	if s != nil {
+		s.Close()
+	}
+}
+
+func (a *App) String() string {
+	dev, ok, _, _ := a.Status()
+	if !ok {
+		return "disconnected"
+	}
+	return fmt.Sprintf("%s (%s)", dev.Model(), dev.UDID)
+}

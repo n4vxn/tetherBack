@@ -13,7 +13,10 @@ import (
 )
 
 func (p *Proxy) HandleSOCKS(c net.Conn) {
+	p.stats.Streams.Add(1)
+	defer p.stats.Streams.Add(-1)
 	defer c.Close()
+	c = &countingConn{Conn: c, up: &p.stats.BytesUp, down: &p.stats.BytesDown}
 	br := bufio.NewReader(c)
 	var hdr [2]byte
 	if _, err := io.ReadFull(br, hdr[:]); err != nil || hdr[0] != 5 {
@@ -56,6 +59,11 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 	}
 	port := binary.BigEndian.Uint16(portBuf[:])
 	target := net.JoinHostPort(host, strconv.Itoa(int(port)))
+	if p.blocked(target) {
+		p.stats.recordBlocked(hostOnly(target))
+		_, _ = c.Write([]byte{5, 2, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
 
 	if p.opts.TLSProxy {
 		// Reply first, then decide between TLS interception and raw relay by

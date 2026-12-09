@@ -14,6 +14,7 @@ import (
 
 	"cablenet/internal/mux"
 	"cablenet/internal/proxy"
+	"cablenet/internal/ui"
 	"cablenet/pkg/usbmux"
 )
 
@@ -34,7 +35,17 @@ func main() {
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	args := os.Args[1:]
 	if len(args) == 0 {
-		args = []string{"run"}
+		var err error
+		if ui.TTY() {
+			err = cmdInteractive()
+		} else {
+			err = cmdRun(nil)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "cablenet:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	cmd := args[0]
 	args = args[1:]
