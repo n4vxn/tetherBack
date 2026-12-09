@@ -14,7 +14,7 @@ Host:
 
 Device:
 
-- Jailbroken, rootful 32-bit iOS device (see
+- Jailbroken, rootful 32-bit iOS 3.1 through 9.3.6 device (see
   [compatibility](compatibility.md))
 - OpenSSH installed and listening on port 22. This is required: TetherBack
   installs and bootstraps over USB SSH.

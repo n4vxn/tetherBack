@@ -25,13 +25,43 @@ func (info TargetInfo) ValidateTarget() error {
 	if info.ProductType == "" {
 		return fmt.Errorf("unable to determine device model")
 	}
-	switch {
-	case len(info.ProductVersion) > 0 && info.ProductVersion[0] >= '7':
-		return fmt.Errorf("unsupported iOS %s on %s: TetherBack targets iOS 3-6 (32-bit armv6/armv7)", info.ProductVersion, info.ProductType)
-	case info.CPUArchitecture != "" && info.CPUArchitecture != "armv6" && info.CPUArchitecture != "armv7":
+	if info.ProductVersion != "" {
+		major, minor, err := parseVersion(info.ProductVersion)
+		if err != nil {
+			return fmt.Errorf("unsupported iOS version %q on %s", info.ProductVersion, info.ProductType)
+		}
+		if major < 3 || (major == 3 && minor < 1) {
+			return fmt.Errorf("unsupported iOS %s on %s: TetherBack requires iOS 3.1 or newer", info.ProductVersion, info.ProductType)
+		}
+		if major >= 10 {
+			return fmt.Errorf("unsupported iOS %s on %s: TetherBack targets 32-bit iOS up to 9.3.6", info.ProductVersion, info.ProductType)
+		}
+	}
+	switch info.CPUArchitecture {
+	case "", "armv6", "armv7", "armv7f", "armv7s":
+		// The package is a fat armv6 + armv7 Mach-O. armv7s devices run the
+		// armv7 slice.
+	default:
 		return fmt.Errorf("unsupported CPU architecture %q on %s", info.CPUArchitecture, info.ProductType)
 	}
 	return nil
+}
+
+func parseVersion(v string) (major, minor int, err error) {
+	parts := strings.Split(v, ".")
+	if len(parts) > 0 {
+		major, err = strconv.Atoi(parts[0])
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	if len(parts) > 1 {
+		minor, err = strconv.Atoi(parts[1])
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	return major, minor, nil
 }
 
 // readTargetInfo queries the device over an existing SSH connection.
@@ -73,7 +103,16 @@ func firstLine(s string) string {
 // package and compatibility checks.
 func archName(cpuType, cpuSubtype string) string {
 	t, err := strconv.Atoi(strings.TrimSpace(cpuType))
-	if err != nil || t != 12 { // CPU_TYPE_ARM
+	if err != nil {
+		return ""
+	}
+	switch t {
+	case 12: // CPU_TYPE_ARM
+	case 0x0100000c:
+		return "arm64"
+	case 0x0200000c:
+		return "arm64e"
+	default:
 		return ""
 	}
 	s, err := strconv.Atoi(strings.TrimSpace(cpuSubtype))

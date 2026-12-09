@@ -33,6 +33,21 @@ On the device, `State:/Network/Global/Proxies` and
 `State:/Network/Service/TetherBack/Proxies` should point to `127.0.0.1:8080`.
 A missing proxy key usually means the host is not connected.
 
+## iOS 9.3.6 and Phoenix
+
+Phoenix is a semi-untethered jailbreak: after a reboot, open Phoenix again to
+re-enable the jailbreak before starting TetherBack. The TetherBack package stays
+installed, but its daemon and tweak need the jailbroken state.
+
+On cellular models (`iPhone 4S`, cellular `iPad 2/3`, cellular `iPad mini 1`),
+turn Cellular Data off while tethering. `configd` can otherwise prefer
+`pdp_ip0` and change the primary network while TetherBack is publishing `lo0`.
+
+If App Store or another app still reports that Wi-Fi is required, respring once
+after installing and check `/var/mobile/Media/TetherBack/tweak.log` from
+SpringBoard. On iOS 7-9, TetherBack uses a Darwin notify state rather than the
+active file because app containers cannot read `/var/mobile/Media/TetherBack`.
+
 ## Wi-Fi-required apps
 
 Some apps require a Wi-Fi association. TetherBack publishes a Wi-Fi-like
@@ -59,7 +74,7 @@ on the next boot. Then reboot into normal iOS and run:
 tetherback install --tier ssh --ssh-password <root-password>
 ```
 
-AFC2 is not an alternative install path on iOS 3-6 because lockdownd requires
+AFC2 is not an alternative install path on iOS 3-9 because lockdownd requires
 legacy TLS renegotiation, which the Go host cannot perform.
 
 ## Cydia refresh errors

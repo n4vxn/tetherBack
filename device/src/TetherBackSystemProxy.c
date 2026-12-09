@@ -42,6 +42,8 @@ static CNStoreSetMultiple p_store_set_multiple = NULL;
 
 static int remove_value(SCDynamicStoreRef store, CFStringRef key);
 
+static int g_published_port = 8080;
+
 #define TB_SERVICE "TetherBack"
 
 static int resolve_store_symbols(void) {
@@ -306,7 +308,7 @@ static int our_global_ipv4(CFPropertyListRef v) {
 static int our_proxies(CFPropertyListRef v) {
     CFDictionaryRef d = (CFDictionaryRef)v;
     return dict_string_equals(d, CFSTR("HTTPProxy"), "127.0.0.1") &&
-           dict_int_equals(d, CFSTR("HTTPPort"), 8080);
+           dict_int_equals(d, CFSTR("HTTPPort"), g_published_port);
 }
 
 static int our_dns(CFPropertyListRef v) {
@@ -496,6 +498,7 @@ int tb_system_proxy_enable(int port, const char *state_dir) {
     SCDynamicStoreRef store = open_store();
     if (!store) goto out;
 
+    g_published_port = port;
     snapshot_keys(store, state_dir);
 
     if (apply_owned(store, key_global_ipv4(), build_global_ipv4()) != 0) goto fail;

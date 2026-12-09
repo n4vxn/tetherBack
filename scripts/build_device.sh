@@ -48,7 +48,7 @@ for ARCH in $ARCHS; do
     -Wl,-undefined,dynamic_lookup \
     device/src/TetherBackTweak.m \
     -o "$OBJ/TetherBack-$ARCH.dylib" \
-    -framework Foundation -framework UIKit -framework SystemConfiguration \
+    -framework Foundation -framework SystemConfiguration \
     -framework CFNetwork -lSystem
 
   DAEMON_SLICES+=("$OBJ/tetherbackd-$ARCH")

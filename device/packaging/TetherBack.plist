@@ -3,8 +3,10 @@
         Bundles = (
             "com.apple.springboard",
             "com.apple.mobilesafari",
+            "com.apple.SafariViewService",
             "com.apple.WebSheet",
             "com.apple.WebApp",
+            "com.apple.WebKit.Networking",
             "com.apple.AppStore",
             "com.apple.itunesstored",
             "com.apple.MobileStore",
@@ -28,7 +30,10 @@
         Executables = (
             "/usr/bin/apt-get",
             "/usr/bin/apt",
-            "/usr/libexec/itunesstored"
+            "/usr/libexec/itunesstored",
+            "/System/Library/PrivateFrameworks/iTunesStore.framework/Support/itunesstored",
+            "/Applications/SafariViewService.app/SafariViewService",
+            "/System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.Networking.xpc/com.apple.WebKit.Networking"
         );
     };
 }

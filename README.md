@@ -1,6 +1,6 @@
 # TetherBack
 
-**TetherBack** gives jailbroken legacy iOS devices (iOS 3 to 6) internet access over a USB cable, no Wi-Fi required.
+**TetherBack** gives jailbroken legacy iOS devices (iOS 3.1 to 9.3.6) internet access over a USB cable, no Wi-Fi required.
 
 Run one command on your computer, plug in your device, and browse or use apps normally, even if the device's Wi-Fi is turned off or broken.
 
@@ -38,17 +38,17 @@ package over USB.
 
 **Experimental (built for, not yet tested on hardware)**
 
-- Jailbroken 32-bit rootful devices on **`iOS 3.1 to 6.1.6`** (`armv6` / `armv7`) with OpenSSH:
-  - `iPhone 2G`, `3G`, `3GS`, `4`, `4S`
-  - `iPod touch 2G`, `3G`, `4G`
-  - `iPad 1`, `2`, `3`
+- Jailbroken 32-bit rootful devices on **`iOS 3.1 to 9.3.6`** (`armv6` / `armv7` / `armv7s`) with OpenSSH:
+  - iOS 3.1 to 6.1.6: `iPhone 2G`, `3G`, `3GS`, `4`, `4S`; `iPod touch 2G`, `3G`, `4G`; `iPad 1`, `2`, `3`
+  - iOS 7.0 to 9.3.6: `iPhone 4S`, `iPhone 5`, `5c`; `iPad 2`, `3`, `4`; `iPad mini 1`; `iPod touch 5G` (9.3.5)
+- The iOS 7.0 to 9.3.6 target is built for 32-bit devices, including the cellular A5/A5X models. It was statically verified against the iPhone 4S 9.3.6 IPSW and is not live-tested yet.
+- Phoenix on iOS 9.3.6 is semi-untethered: re-run Phoenix after a reboot. Turn Cellular Data off on cellular models while tethering.
 
 **Not supported**
 
 - Non-jailbroken (stock) devices
-- `iOS 7+`, `arm64`/`arm64e`, or rootless (`/var/jb`) jailbreaks
+- `iOS 10.0+`, `arm64`/`arm64e`, or rootless (`/var/jb`) jailbreaks
 - `iOS 1.x to 3.0`
-- `armv7s` devices (such as `iPhone 5` / `iPhone 5c` / `iPad 4`)
 
 See [docs/compatibility.md](docs/compatibility.md) for details.
 

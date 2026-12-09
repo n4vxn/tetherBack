@@ -59,7 +59,7 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 	case "", "auto", "ssh":
 		return installViaSSH(ctx, mux, dev, opts)
 	case "afc2":
-		return res, errors.New("AFC2 install is not supported: iOS 3-6 lockdownd requires legacy TLS renegotiation, which the Go host cannot perform; use USB SSH")
+		return res, errors.New("AFC2 install is not supported: iOS 3-9 lockdownd requires legacy TLS renegotiation, which the Go host cannot perform; use USB SSH")
 	default:
 		return res, fmt.Errorf("unsupported install tier %q", opts.Tier)
 	}

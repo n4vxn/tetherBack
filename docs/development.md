@@ -37,7 +37,8 @@ Device builds require the iPhoneOS 3.1.3 SDK. Set `TETHERBACK_SDK` or
 ## Adding a device
 
 1. Add the USB product ID to `pkg/usbmux/device.go` for a friendly name.
-2. Verify the device passes `installer.TargetInfo.ValidateTarget`.
+2. Verify the device passes `installer.TargetInfo.ValidateTarget` (32-bit iOS
+   3.1 through 9.3.6; reject 10+, arm64, and unsupported subtypes).
 3. Add the model to `docs/compatibility.md` as untested.
 4. Run the hardware checklist in that document before marking it tested.
 

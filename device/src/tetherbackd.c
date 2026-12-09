@@ -1,3 +1,5 @@
+#include <notify.h>
+
 #include "tetherbackd.h"
 
 const uint8_t kMagic[4] = {'C', 'B', 'N', '1'};
@@ -388,7 +390,31 @@ static void *proxy_watchdog_thread(void *arg) {
     return NULL;
 }
 
+#define TB_NOTIFY_ACTIVE "com.n4vxn.tetherback.active"
+
+static int g_active_notify_token = -1;
+static int g_active_notify_state = -1;
+static pthread_mutex_t g_active_notify_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void tb_notify_init(void) {
+    if (notify_register_check(TB_NOTIFY_ACTIVE, &g_active_notify_token) != 0) {
+        g_active_notify_token = -1;
+    }
+}
+
+static void tb_notify_state(int active) {
+    if (g_active_notify_token < 0) return;
+    pthread_mutex_lock(&g_active_notify_lock);
+    if (g_active_notify_state != active &&
+        notify_set_state(g_active_notify_token, active ? 1 : 0) == NOTIFY_STATUS_OK) {
+        g_active_notify_state = active;
+        notify_post(TB_NOTIFY_ACTIVE);
+    }
+    pthread_mutex_unlock(&g_active_notify_lock);
+}
+
 void touch_active(void) {
+    tb_notify_state(1);
     if (!g_active_path[0]) return;
     int fd = open(g_active_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
@@ -398,6 +424,7 @@ void touch_active(void) {
 }
 
 void clear_active(void) {
+    tb_notify_state(0);
     if (g_active_path[0]) unlink(g_active_path);
 }
 
@@ -781,7 +808,10 @@ void *usb_session_thread(void *arg) {
 static void on_signal(int sig) {
     (void)sig;
     g_running = 0;
-    clear_active();
+    /* Signal context: only unlink the file. notify_set_state/notify_post and
+     * configd calls are not async-signal-safe. launchd restarts the daemon
+     * and main() clears the notify state on startup. */
+    if (g_active_path[0]) unlink(g_active_path);
     restore_system_proxy();
     _exit(0);
 }
@@ -812,6 +842,8 @@ int main(int argc, char **argv) {
     snprintf(g_active_path, sizeof(g_active_path), "%s/active", g_state_dir);
     snprintf(g_action_path, sizeof(g_action_path), "%s/action", g_state_dir);
     snprintf(g_log_path, sizeof(g_log_path), "%s/tetherbackd.log", g_state_dir);
+    tb_notify_init();
+    clear_active();
 
     if (argc > 1 && strcmp(argv[1], "--restore") == 0) {
         tb_system_proxy_restore(g_state_dir);

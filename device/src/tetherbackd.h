@@ -98,6 +98,7 @@ void stream_close_fd(struct stream *st);
 void stream_unref(struct stream *st);
 int stream_wait_open(struct stream *st, int seconds);
 void close_all_streams(void);
+void tb_notify_init(void);
 void touch_active(void);
 void clear_active(void);
 void restore_system_proxy(void);

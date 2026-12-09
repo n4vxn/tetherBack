@@ -96,7 +96,7 @@ device and tries:
 **USB SSH** - validates the target over the same connection, uploads
 `/tmp/*.deb`, runs `dpkg -i`, and loads the daemon.
 
-AFC2 is not used: iOS 3-6 lockdownd requires legacy TLS renegotiation, which
+AFC2 is not used: iOS 3-9 lockdownd requires legacy TLS renegotiation, which
 the Go host does not implement. A stock device, or a jailbroken device without
 OpenSSH, cannot be installed this way.
 
@@ -110,6 +110,35 @@ fake proxy or online state.
 unplugged, the session is recorded, its state is cleared, and the next attached
 device with the same UDID is picked up automatically. The dashboard shows the
 reconnecting state and refreshes its device checks against the live usbmux ID.
+
+## iOS 7-9 notes
+
+The iOS 9.3.6 iPhone 4S root filesystem was inspected to keep one code path
+across the supported range:
+
+- `SystemConfiguration` still exports `SCNetworkReachabilityGetFlags`,
+  `SCDynamicStoreCopyProxies`, and `SCDynamicStoreCopyValue`.
+- `CFNetwork` still exports `CFNetworkCopySystemProxySettings`,
+  `CFNetworkCopyProxiesForURL`, and `CFNetworkCopyProxiesForAutoConfigurationScript`.
+- `CaptiveNetwork` moved from `System/Library/Frameworks` to
+  `System/Library/PrivateFrameworks`; the tweak tries both paths.
+- SpringBoard's `SBWiFiManager` uses `wiFiEnabled`, `isAssociated`, `isPowered`,
+  `currentNetworkName`, and `signalStrengthBars` on iOS 7-9. The tweak swizzles
+  both these and the older iPhone OS 3 names.
+- `nsurlsessiond` and `mDNSResponder` consume configd state directly. They do
+  not call the public proxy copy functions, so configd is the integration point.
+- Safari's networking runs in `com.apple.WebKit.Networking`, and App Store
+  networking runs in `itunesstored` under
+  `System/Library/PrivateFrameworks/iTunesStore.framework/Support`. Both are
+  included in the MobileSubstrate filter.
+- The active-tunnel flag is published with Darwin notify
+  (`com.n4vxn.tetherback.active`) because iOS 7+ app containers cannot read
+  `/var/mobile/Media/TetherBack/active`. The file remains as a fallback for
+  older releases.
+
+This is static evidence from the IPSW. A live 9.3.6 device is still required to
+prove Configd accepts the state on a cellular device, that amfid accepts the
+signed dylib, and that App Store honors the presentation.
 
 ## Settings and history
 

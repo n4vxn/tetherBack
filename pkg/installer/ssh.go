@@ -34,24 +34,37 @@ func dialSSH(ctx context.Context, mux *usbmux.Client, deviceID uint32, opts Opti
 		return nil, fmt.Errorf("%w: %v", ErrNoSSH, err)
 	}
 	cfg := &ssh.ClientConfig{
-		User:              "root",
-		HostKeyCallback:   ssh.InsecureIgnoreHostKey(),
-		Timeout:           10 * time.Second,
-		Auth:              sshAuthMethods(opts),
-		HostKeyAlgorithms: []string{"ssh-rsa", "ssh-dss", "rsa-sha2-256", "ecdsa-sha2-nistp256"},
+		User:            "root",
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         10 * time.Second,
+		Auth:            sshAuthMethods(opts),
+		HostKeyAlgorithms: []string{
+			"ssh-rsa", "ssh-dss", "rsa-sha2-256", "rsa-sha2-512",
+			"ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
+			"ssh-ed25519",
+		},
 		Config: ssh.Config{
 			KeyExchanges: []string{
 				"diffie-hellman-group1-sha1",
 				"diffie-hellman-group14-sha1",
 				"diffie-hellman-group-exchange-sha1",
+				"diffie-hellman-group-exchange-sha256",
 				"ecdh-sha2-nistp256",
+				"ecdh-sha2-nistp384",
+				"ecdh-sha2-nistp521",
 				"curve25519-sha256",
+				"curve25519-sha256@libssh.org",
 			},
 			Ciphers: []string{
 				"aes128-cbc", "aes256-cbc", "3des-cbc",
 				"aes128-ctr", "aes192-ctr", "aes256-ctr",
+				"aes128-gcm@openssh.com", "aes256-gcm@openssh.com",
+				"chacha20-poly1305@openssh.com",
 			},
-			MACs: []string{"hmac-sha1", "hmac-sha1-96", "hmac-sha2-256"},
+			MACs: []string{
+				"hmac-sha1", "hmac-sha1-96", "hmac-sha2-256", "hmac-sha2-512",
+				"umac-64@openssh.com",
+			},
 		},
 	}
 	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))

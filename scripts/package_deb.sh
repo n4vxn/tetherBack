@@ -49,7 +49,7 @@ Description: USB reverse-tethering and web modernizer for legacy 32-bit iOS devi
 Maintainer: n4vxn
 Author: n4vxn
 Section: Tweaks
-Depends: mobilesubstrate, firmware (>= 3.1)
+Depends: mobilesubstrate | com.ex.substitute, firmware (>= 3.1)
 Installed-Size: $(du -sk "$ROOT" | awk '{print $1}')
 EOF
 

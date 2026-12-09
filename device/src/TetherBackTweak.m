@@ -12,10 +12,10 @@
  */
 
 #import <Foundation/Foundation.h>
-#import <UIKit/UIKit.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <CFNetwork/CFNetwork.h>
 #include <dlfcn.h>
+#include <notify.h>
 #include <mach-o/dyld.h>
 #include <objc/runtime.h>
 #include <pthread.h>
@@ -23,6 +23,7 @@
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
+#include <unistd.h>
 #include <time.h>
 
 typedef void (*MSHookFunction_t)(void *symbol, void *replace, void **result);
@@ -40,6 +41,9 @@ static CFDictionaryRef g_proxyDict = NULL;
 
 static volatile int g_cachedActive = 0;
 static volatile time_t g_lastActiveCheck = 0;
+static int g_notifyToken = -1;
+
+#define TB_NOTIFY_ACTIVE "com.n4vxn.tetherback.active"
 
 /* iPhone OS 3.1.3 / armv6 private symbols. These are local symbols in the
  * shipped dylibs, so dlsym cannot find them; resolve the image and add the
@@ -114,6 +118,18 @@ static int tb_active(void) {
         return g_cachedActive;
     }
     g_lastActiveCheck = now;
+
+    /* Darwin notify state is readable from sandboxed apps. The active file
+     * under /var/mobile/Media is not readable by iOS 7+ app containers. */
+    if (g_notifyToken >= 0) {
+        uint64_t state = 0;
+        if (notify_get_state(g_notifyToken, &state) == 0 && state != 0) {
+            g_cachedActive = 1;
+            return 1;
+        }
+    }
+
+    /* Compatibility fallback for older daemons and older iOS releases. */
     struct stat st;
     int active = 0;
     if (stat(g_activePath, &st) == 0) {
@@ -203,6 +219,15 @@ static CFDictionaryRef hook_copy_proxies(SCDynamicStoreRef store) {
     return orig_copy_proxies ? orig_copy_proxies(store) : NULL;
 }
 
+static CFDictionaryRef (*orig_copy_proxies_options)(SCDynamicStoreRef, CFDictionaryRef);
+static CFDictionaryRef hook_copy_proxies_options(SCDynamicStoreRef store, CFDictionaryRef options) {
+    if (tb_active()) {
+        CFDictionaryRef d = tb_proxy_settings();
+        if (d) return d;
+    }
+    return orig_copy_proxies_options ? orig_copy_proxies_options(store, options) : NULL;
+}
+
 static CFDictionaryRef (*orig_cf_proxy_public)(void);
 static CFDictionaryRef (*orig_cf_proxy_private)(void);
 static CFDictionaryRef hook_cf_proxy_public(void) {
@@ -273,6 +298,22 @@ typedef CFDictionaryRef (*CNCopyCurrentNetworkInfo_t)(CFStringRef);
 static CNCopySupportedInterfaces_t orig_tb_supported = NULL;
 static CNCopyCurrentNetworkInfo_t orig_tb_current = NULL;
 
+static void *tb_cn_symbol(void *handle, const char *name) {
+    if (!handle || !name) return NULL;
+    void *p = dlsym(handle, name);
+    if (!p) {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "_%s", name);
+        p = dlsym(handle, buf);
+    }
+    if (!p) {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "__%s", name);
+        p = dlsym(handle, buf);
+    }
+    return p;
+}
+
 static CFArrayRef hook_tb_supported(void) {
     if (tb_active()) {
         const void *v = CFSTR("en0");
@@ -294,6 +335,7 @@ static CFDictionaryRef hook_tb_current(CFStringRef ifname) {
 static IMP orig_wifi_enabled = NULL;
 static IMP orig_wifi_associated = NULL;
 static IMP orig_wifi_powering = NULL;
+static IMP orig_wifi_powered = NULL;
 static IMP orig_wifi_name = NULL;
 static IMP orig_wifi_bars = NULL;
 
@@ -310,6 +352,11 @@ static BOOL hook_wifi_associated(id self, SEL _cmd) {
 static BOOL hook_wifi_powering(id self, SEL _cmd) {
     if (tb_active()) return NO;
     return orig_wifi_powering ? ((BOOL (*)(id, SEL))orig_wifi_powering)(self, _cmd) : NO;
+}
+
+static BOOL hook_wifi_powered(id self, SEL _cmd) {
+    if (tb_active()) return YES;
+    return orig_wifi_powered ? ((BOOL (*)(id, SEL))orig_wifi_powered)(self, _cmd) : NO;
 }
 
 static id hook_wifi_name(id self, SEL _cmd) {
@@ -331,26 +378,45 @@ static void tb_swizzle(Class cls, const char *name, IMP replacement, IMP *origin
 }
 
 static void tb_wifi_hooks(void) {
+    /* iOS 9 moved CaptiveNetwork to PrivateFrameworks. iOS 3 has no
+     * CaptiveNetwork framework, so dlopen failure is expected there. */
     void *cn = dlopen("/System/Library/Frameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY | RTLD_GLOBAL);
-    if (cn) {
-        orig_tb_supported = (CNCopySupportedInterfaces_t)dlsym(cn, "CNCopySupportedInterfaces");
-        orig_tb_current = (CNCopyCurrentNetworkInfo_t)dlsym(cn, "CNCopyCurrentNetworkInfo");
-        if (orig_tb_supported && g_MSHookFunction) {
-            g_MSHookFunction((void *)orig_tb_supported, (void *)hook_tb_supported, (void **)&orig_tb_supported);
-        }
-        if (orig_tb_current && g_MSHookFunction) {
-            g_MSHookFunction((void *)orig_tb_current, (void *)hook_tb_current, (void **)&orig_tb_current);
-        }
+    if (!cn) {
+        cn = dlopen("/System/Library/PrivateFrameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY | RTLD_GLOBAL);
     }
+    if (!cn) {
+        cn = dlopen("/System/Library/SystemConfiguration/CaptiveNetworkSupport.bundle/CaptiveNetworkSupport", RTLD_LAZY | RTLD_GLOBAL);
+    }
+    orig_tb_supported = cn ? (CNCopySupportedInterfaces_t)tb_cn_symbol(cn, "CNCopySupportedInterfaces") : NULL;
+    orig_tb_current = cn ? (CNCopyCurrentNetworkInfo_t)tb_cn_symbol(cn, "CNCopyCurrentNetworkInfo") : NULL;
+    if (!orig_tb_supported) {
+        orig_tb_supported = (CNCopySupportedInterfaces_t)tb_cn_symbol(RTLD_DEFAULT, "CNCopySupportedInterfaces");
+    }
+    if (!orig_tb_current) {
+        orig_tb_current = (CNCopyCurrentNetworkInfo_t)tb_cn_symbol(RTLD_DEFAULT, "CNCopyCurrentNetworkInfo");
+    }
+    if (orig_tb_supported && g_MSHookFunction) {
+        g_MSHookFunction((void *)orig_tb_supported, (void *)hook_tb_supported, (void **)&orig_tb_supported);
+    }
+    if (orig_tb_current && g_MSHookFunction) {
+        g_MSHookFunction((void *)orig_tb_current, (void *)hook_tb_current, (void **)&orig_tb_current);
+    }
+
     Class wifi = NSClassFromString(@"SBWiFiManager");
     if (wifi) {
+        /* iPhone OS 3.x names. */
         tb_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
         tb_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
         tb_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering);
         tb_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering);
-        tb_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
         tb_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name);
         tb_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
+        /* iOS 7-9 names (verified against 9.3.6 SpringBoard). */
+        tb_swizzle(wifi, "wiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
+        tb_swizzle(wifi, "isAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
+        tb_swizzle(wifi, "isPowered", (IMP)hook_wifi_powered, &orig_wifi_powered);
+        tb_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
+        tb_swizzle(wifi, "signalStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
     }
 }
 
@@ -413,7 +479,13 @@ static void tb_wifi_hooks(void) {
     NSString *value = [action objectForKey:@"value"];
     if ([kind isEqualToString:@"CLIPBOARD"]) {
         tblog(@"setting clipboard (%lu chars)", (unsigned long)[value length]);
-        [[UIPasteboard generalPasteboard] setString:value];
+        Class pasteboardClass = NSClassFromString(@"UIPasteboard");
+        if (pasteboardClass) {
+            id pasteboard = [pasteboardClass performSelector:sel_registerName("generalPasteboard")];
+            if (pasteboard) {
+                [pasteboard performSelector:sel_registerName("setString:") withObject:value];
+            }
+        }
     }
 }
 @end
@@ -430,6 +502,8 @@ static int tb_find_mshook(void) {
     if (!g_MSHookFunction) {
         void *sub = dlopen("/usr/lib/libsubstrate.dylib", RTLD_LAZY | RTLD_GLOBAL);
         if (!sub) sub = dlopen("/usr/lib/libsubstrate.0.dylib", RTLD_LAZY | RTLD_GLOBAL);
+        if (!sub) sub = dlopen("/usr/lib/libsubstitute.dylib", RTLD_LAZY | RTLD_GLOBAL);
+        if (!sub) sub = dlopen("/usr/lib/libsubstitute.0.dylib", RTLD_LAZY | RTLD_GLOBAL);
         if (!sub) sub = dlopen("/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate", RTLD_LAZY | RTLD_GLOBAL);
         if (sub) g_MSHookFunction = (MSHookFunction_t)dlsym(sub, "MSHookFunction");
     }
@@ -463,6 +537,10 @@ static void tb_install_hooks(void) {
     void *copyProxies = dlsym(RTLD_DEFAULT, "SCDynamicStoreCopyProxies");
     if (copyProxies) {
         g_MSHookFunction(copyProxies, (void *)hook_copy_proxies, (void **)&orig_copy_proxies);
+    }
+    void *copyProxiesOptions = dlsym(RTLD_DEFAULT, "SCDynamicStoreCopyProxiesWithOptions");
+    if (copyProxiesOptions) {
+        g_MSHookFunction(copyProxiesOptions, (void *)hook_copy_proxies_options, (void **)&orig_copy_proxies_options);
     }
     void *cfSettings = dlsym(RTLD_DEFAULT, "CFNetworkCopySystemProxySettings");
     if (cfSettings) {
@@ -513,6 +591,10 @@ static void TetherBackInit(void) {
     snprintf(g_activePath, sizeof(g_activePath), "%s/active", kStateDir);
     snprintf(g_actionPath, sizeof(g_actionPath), "%s/action", kStateDir);
     snprintf(g_logPath, sizeof(g_logPath), "%s/tweak.log", kStateDir);
+
+    if (notify_register_check(TB_NOTIFY_ACTIVE, &g_notifyToken) != 0) {
+        g_notifyToken = -1;
+    }
 
     tb_read_prefs();
     NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
