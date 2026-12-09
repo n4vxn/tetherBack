@@ -9,7 +9,7 @@ Run one command on your computer, plug in your device, and browse or use apps no
 - **USB reverse tethering**: share your computer's internet over the USB cable with Wi-Fi off.
 - **Modern web support**: handles modern HTTPS and web compatibility on your computer so legacy Safari and apps still work.
 - **Zero-Wi-Fi USB setup**: installs onto the device directly over USB.
-- **Interactive terminal UI and CLI**: plug-and-play dashboard with optional scriptable commands and ad blocking.
+
 
 ## How it works
 
