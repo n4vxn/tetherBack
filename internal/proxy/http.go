@@ -30,7 +30,7 @@ func (p *Proxy) HandleHTTP(c net.Conn) {
 			return
 		}
 		if err := p.handleRequest(c, req, "http", req.Host, false); err != nil {
-			p.opts.Logf("http %s: %v", req.Host, err)
+			p.opts.Logf("http request failed")
 			return
 		}
 		if req.Close {
@@ -94,7 +94,7 @@ func (p *Proxy) handleConnect(c net.Conn, br *bufio.Reader, req *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		p.opts.Logf("tls handshake %s: %v", host, err)
+		p.opts.Logf("TLS handshake failed: %v", err)
 		return
 	}
 	p.serveTLS(tlsConn, target)
@@ -114,7 +114,7 @@ func (p *Proxy) serveTLS(c net.Conn, authority string) {
 			return
 		}
 		if err := p.handleRequest(c, req, "https", defaultHost, true); err != nil {
-			p.opts.Logf("https %s: %v", defaultHost, err)
+			p.opts.Logf("https request failed")
 			return
 		}
 		if req.Close {
@@ -176,7 +176,7 @@ func (p *Proxy) handleRequest(c net.Conn, req *http.Request, scheme, defaultHost
 
 	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
-		p.opts.Logf("upstream %s: %v", outReq.URL, err)
+		p.opts.Logf("upstream request failed")
 		writeSimple(c, http.StatusBadGateway, "TetherBack: upstream request failed: "+err.Error())
 		return nil
 	}

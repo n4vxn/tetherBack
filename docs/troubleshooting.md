@@ -73,6 +73,32 @@ tetherback install --tier ssh --ssh-password <root-password>
 AFC2 is not an alternative install path on iOS 3-9 because lockdownd requires
 legacy TLS renegotiation, which the Go host cannot perform.
 
+## Collecting a bug report
+
+Host diagnostics are in `~/.tetherback/tetherback.log` (capped at about
+256 KB). Device diagnostics are in
+`/var/mobile/Media/TetherBack/tetherbackd.log` and `tweak.log`.
+
+Generate a Markdown report for a GitHub issue:
+
+```sh
+tetherback doctor --report
+tetherback doctor --report --save
+tetherback doctor --report --copy
+```
+
+`--save` writes `~/.tetherback/report.md`; `--copy` copies to the host
+clipboard. In the TUI, open **Doctor** and press `c`.
+
+The report pulls the device profile and device log tails over USB SSH when
+available. If SSH is unavailable it still includes host/build details, settings,
+doctor checks, and the host log tail. The SSH password is never stored in the
+report. Visited URLs are redacted, local usernames are masked, and UDIDs are
+truncated. Review the report before posting it.
+
+For a report to be useful, keep the failing session running when possible and
+note what you were doing (install, Safari, App Store, reconnect, and so on).
+
 ## Cydia refresh errors
 
 Cydia's stock source list contains old repositories that no longer exist

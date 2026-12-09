@@ -38,6 +38,9 @@ func cmdInteractive() error {
 		return err
 	}
 	fmt.Printf("Found %s (%s)\n", dev.Model(), dev.UDID)
+	if hostLog != nil {
+		hostLog.Printf("selected device: %s (%s)", dev.UDID, dev.Model())
+	}
 	if err := cfgStore.NoteDevice(dev.UDID, dev.Model()); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
 	}
@@ -57,6 +60,9 @@ func cmdInteractive() error {
 			Yes:     true,
 			Logf: func(format string, a ...any) {
 				fmt.Printf("  "+format+"\n", a...)
+				if hostLog != nil {
+					hostLog.Printf(format, a...)
+				}
 			},
 			PromptPassword: func() (string, error) { return huhPassword("device root SSH password") },
 		})
@@ -96,6 +102,11 @@ func cmdInteractive() error {
 		Blocklist: adblock.Domains(),
 		Blocking:  cfg.AdBlock,
 		History:   hist,
+		Logf: func(format string, a ...any) {
+			if hostLog != nil {
+				hostLog.Printf(format, a...)
+			}
+		},
 	})
 	runCtx, cancelRun := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -114,6 +125,9 @@ func cmdInteractive() error {
 		Config:   cfgStore,
 		History:  hist,
 		HTTPPort: common.httpPort,
+		Report: func(ctx context.Context, password string, checks []string) (string, error) {
+			return buildReportText(&common, deviceViewFrom(dev), checks, password)
+		},
 	})
 	cancelRun()
 	a.Close()

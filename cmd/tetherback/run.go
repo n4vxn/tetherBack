@@ -46,6 +46,9 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lg := c.logger()
+	if hostLog != nil {
+		hostLog.Printf("run: tls_proxy=%v rewrite=%v max_image=%d adblock=%v", tlsProxy, rewrite, maxImage, adblockOn)
+	}
 
 	var ca *proxy.CA
 	if tlsProxy {
@@ -83,6 +86,7 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 	}
 
 	selector := c.selectorWithConfig()
+	var lastWaitLog time.Time
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -93,6 +97,10 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			conn, dev, err = c.connectSelector("")
 		}
 		if err != nil {
+			if hostLog != nil && (lastWaitLog.IsZero() || time.Since(lastWaitLog) > 30*time.Second) {
+				hostLog.Printf("waiting for device: %v", err)
+				lastWaitLog = time.Now()
+			}
 			if c.verbose {
 				lg.Printf("waiting for device: %v", err)
 			}
@@ -108,8 +116,14 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 			// Pin reconnects to the UDID: numeric usbmux IDs change on replug.
 			selector = dev.UDID
 			fmt.Printf("connected: %s (%s, id=%d)\n", dev.UDID, dev.Model(), dev.ID)
+			if hostLog != nil {
+				hostLog.Printf("connected: %s (%s, id=%d)", dev.UDID, dev.Model(), dev.ID)
+			}
 		} else {
 			fmt.Printf("connected: %s\n", conn.RemoteAddr())
+			if hostLog != nil {
+				hostLog.Printf("connected: %s", conn.RemoteAddr())
+			}
 		}
 
 		sess := mux.NewSession(conn, mux.RoleHost, func(st *mux.Stream) {
@@ -137,6 +151,9 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		go sess.Keepalive(3*time.Second, 15*time.Second)
 		if err := handshake(ctx, sess, lg); err != nil {
 			lg.Printf("handshake failed: %v", err)
+			if hostLog != nil {
+				hostLog.Printf("handshake failed: %v", err)
+			}
 			sess.Close()
 			if noReconnect {
 				return err
@@ -156,9 +173,15 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		select {
 		case <-sess.Done():
 			lg.Printf("USB connection closed: %v", sess.Err())
+			if hostLog != nil {
+				hostLog.Printf("USB connection closed: %v", sess.Err())
+			}
 			recordSession(hist, dev, started, base, p.StatsSnapshot(), "usb disconnected", lg)
 		case <-ctx.Done():
 			lg.Printf("shutting down")
+			if hostLog != nil {
+				hostLog.Printf("shutting down")
+			}
 			sess.Close()
 			recordSession(hist, dev, started, base, p.StatsSnapshot(), "host shutdown", lg)
 			return nil

@@ -129,6 +129,30 @@ build the host binary after it.
 - [Troubleshooting](docs/troubleshooting.md)
 - [Development](docs/development.md)
 
+## Logs and bug reports
+
+Host diagnostics are always written to `~/.tetherback/tetherback.log`
+(capped at about 256 KB), including install output, USB errors, TLS failures,
+and session disconnects. The device logs stay in
+`/var/mobile/Media/TetherBack/tetherbackd.log` and `tweak.log`.
+
+Generate a sanitized report you can paste into a GitHub issue:
+
+```sh
+./build/tetherback doctor --report
+./build/tetherback doctor --report --save
+./build/tetherback doctor --report --copy
+```
+
+The TUI **Doctor** tab also has `[c]` to save `~/.tetherback/report.md` and
+copy the report to the host clipboard. The report includes host/build details,
+saved settings, a device profile and device log tail collected over USB SSH
+when available, and the last 40 lines of the host and device logs.
+
+Reports are sanitized by default: visited URLs are redacted, local usernames
+are masked, device UDIDs are truncated, and SSH passwords are never included.
+Review the report once more before posting it publicly.
+
 ## Screenshot
 
 <img src="docs/tui.png" width="720" alt="TetherBack interactive dashboard">

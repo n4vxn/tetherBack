@@ -32,6 +32,9 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if hostLog != nil {
+		hostLog.Printf("install: tier=%s", tier)
+	}
 	res, err := installer.Install(ctx, installer.Options{
 		UDID:          udid,
 		Password:      password,
@@ -42,6 +45,9 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 		SkipPreflight: skipPreflight,
 		Logf: func(format string, a ...any) {
 			fmt.Printf(format+"\n", a...)
+			if hostLog != nil {
+				hostLog.Printf(format, a...)
+			}
 		},
 	})
 	if err != nil {
@@ -51,5 +57,8 @@ func cmdInstall(cmd *cobra.Command, args []string) error {
 		_ = settings.NoteDevice(res.Device.UDID, res.Device.Model())
 	}
 	fmt.Printf("installed via %s (%s) on %s\n", res.Tier, res.Mode, res.Device.UDID)
+	if hostLog != nil {
+		hostLog.Printf("installed via %s (%s) on %s", res.Tier, res.Mode, res.Device.UDID)
+	}
 	return nil
 }

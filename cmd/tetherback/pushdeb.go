@@ -48,6 +48,9 @@ func cmdPushDeb(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if hostLog != nil {
+		hostLog.Printf("push-deb: %s", path)
+	}
 	conn, _, err := c.connect()
 	if err != nil {
 		return err
@@ -88,5 +91,8 @@ func cmdPushDeb(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	fmt.Printf("\ninstalled %s (%d bytes)\n", name, st.Size())
+	if hostLog != nil {
+		hostLog.Printf("push-deb complete: %s (%d bytes)", name, st.Size())
+	}
 	return nil
 }

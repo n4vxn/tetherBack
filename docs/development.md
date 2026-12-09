@@ -7,6 +7,8 @@ cmd/tetherback/        Cobra CLI and TUI entry
 internal/app/          shared USB session/proxy lifecycle
 internal/config/       persisted user settings
 internal/history/      persisted session summaries
+internal/hostlog/      capped host diagnostics
+internal/report/       sanitized Markdown report renderer
 internal/mux/          stream multiplexer
 internal/proxy/        HTTP/SOCKS/TLS proxy and rewrite pipeline
 internal/tui/          Bubble Tea dashboard

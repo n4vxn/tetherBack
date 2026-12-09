@@ -25,14 +25,14 @@ func (p *Proxy) modernize(resp *http.Response, method string) {
 	}
 	body, err := readAllLimited(resp.Body, 64<<20)
 	if err != nil {
-		p.opts.Logf("read body %s: %v", resp.Request.URL, err)
+		p.opts.Logf("read body failed: %v", err)
 		return
 	}
 	encoding := h.Get("Content-Encoding")
 	if encoding != "" && !strings.EqualFold(encoding, "identity") {
 		decoded, err := decodeContent(body, encoding)
 		if err != nil {
-			p.opts.Logf("decode %s (%s): %v", resp.Request.URL, encoding, err)
+			p.opts.Logf("decode %s failed: %v", encoding, err)
 			// Pass the original bytes through; some clients may still handle it.
 		} else {
 			body = decoded

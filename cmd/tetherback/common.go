@@ -97,6 +97,9 @@ func (c *commonFlags) proxyOptions(tlsProxy, rewrite bool, maxImage int) proxy.O
 		MaxImageDim: maxImage,
 		Verbose:     c.verbose,
 		Logf: func(format string, args ...any) {
+			if hostLog != nil {
+				hostLog.Printf(format, args...)
+			}
 			if c.verbose {
 				lg.Printf(format, args...)
 			}

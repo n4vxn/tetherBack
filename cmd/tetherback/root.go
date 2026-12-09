@@ -7,13 +7,17 @@ import (
 	"github.com/spf13/cobra"
 
 	"tetherback/internal/config"
+	"tetherback/internal/hostlog"
 	"tetherback/internal/ui"
 )
 
 const version = "1.0"
 
-// settings is loaded once per command by the persistent pre-run hook.
-var settings *config.Store
+// settings and hostLog are loaded once per command by the persistent pre-run hook.
+var (
+	settings *config.Store
+	hostLog  *hostlog.Logger
+)
 
 func newRootCmd() *cobra.Command {
 	common = commonFlags{port: 62080, httpPort: 8080, socks: 1080, timeout: 10 * time.Second}
@@ -30,6 +34,14 @@ func newRootCmd() *cobra.Command {
 			settings = store
 			if err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+			}
+			var logErr error
+			hostLog, logErr = hostlog.OpenDefault()
+			if logErr != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: host log unavailable: %v\n", logErr)
+			}
+			if hostLog != nil {
+				hostLog.Printf("command: %s", cmd.CommandPath())
 			}
 			return nil
 		},
@@ -108,6 +120,10 @@ func newInstallCmd() *cobra.Command {
 func newDoctorCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "doctor", Short: "Run USB/proxy diagnostics", Args: cobra.NoArgs, RunE: cmdDoctor}
 	cmd.Flags().Bool("probe-daemon", false, "open port 62080 (preempts a running session)")
+	cmd.Flags().Bool("report", false, "print a sanitized Markdown bug report")
+	cmd.Flags().Bool("save", false, "write the report to ~/.tetherback/report.md")
+	cmd.Flags().Bool("copy", false, "copy the report to the host clipboard")
+	cmd.Flags().String("ssh-password", "", "device root SSH password for report logs")
 	return cmd
 }
 

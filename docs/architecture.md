@@ -35,6 +35,8 @@ App / Safari / Cydia
 | `internal/app` | Shared session/proxy lifecycle used by CLI and TUI |
 | `internal/config` | Persisted user settings |
 | `internal/history` | Persisted per-session summaries |
+| `internal/hostlog` | Capped host diagnostics |
+| `internal/report` | Sanitized Markdown report renderer |
 | `internal/tui` | Bubble Tea dashboard |
 | `internal/ui` | USB wait spinner and terminal checks |
 | `internal/dnsproxy` | Optional DNS forwarder with AAAA suppression |
@@ -99,6 +101,16 @@ device and tries:
 AFC2 is not used: iOS 3-9 lockdownd requires legacy TLS renegotiation, which
 the Go host does not implement. A stock device, or a jailbroken device without
 OpenSSH, cannot be installed this way.
+
+## Diagnostics and reports
+
+The host writes a capped `~/.tetherback/tetherback.log` for command lifecycle,
+USB connects/disconnects, handshake failures, installer output, and proxy/TLS
+errors. `tetherback doctor --report` combines that log with a device profile and
+device log tails collected over USB SSH, then renders a Markdown report.
+`internal/report` redacts visited URLs, masks local usernames, truncates UDIDs,
+and never includes an SSH password. The TUI exposes the same report from its
+Doctor tab.
 
 ## Lifecycle
 

@@ -17,6 +17,7 @@ import (
 	"tetherback/internal/app"
 	"tetherback/internal/config"
 	"tetherback/internal/history"
+	"tetherback/internal/report"
 	"tetherback/pkg/installer"
 	"tetherback/pkg/usbmux"
 )
@@ -29,6 +30,7 @@ type Options struct {
 	Config   *config.Store
 	History  *history.Store
 	HTTPPort int
+	Report   func(context.Context, string, []string) (string, error)
 }
 
 type tickMsg time.Time
@@ -293,6 +295,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.menu >= 0 && m.menu < len(items) && items[m.menu].act != nil {
 				return m, items[m.menu].act(&m)
 			}
+		case "c":
+			if m.tab == 1 {
+				m.startInput("report")
+				return m, nil
+			}
 		case "r":
 			switch m.tab {
 			case 1:
@@ -328,6 +335,9 @@ func (m *Model) startInput(kind string) {
 	case "uninstall":
 		m.input.EchoMode = textinput.EchoPassword
 		m.input.Placeholder = "device root SSH password (blank = alpine)"
+	case "report":
+		m.input.EchoMode = textinput.EchoPassword
+		m.input.Placeholder = "device root SSH password (optional for device logs)"
 	case "clipboard":
 		m.input.EchoMode = textinput.EchoNormal
 		m.input.Placeholder = "text for the device clipboard"
@@ -339,8 +349,27 @@ func (m *Model) startInput(kind string) {
 
 func (m *Model) sendInput(kind, text string) tea.Cmd {
 	dev := m.currentDevice()
+	checks := append([]string(nil), m.doctor...)
 	return func() tea.Msg {
 		switch kind {
+		case "report":
+			if m.opts.Report == nil {
+				return actionMsg{"report: unavailable"}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			text, err := m.opts.Report(ctx, strings.TrimSpace(text), checks)
+			if err != nil {
+				return actionMsg{"report: " + err.Error()}
+			}
+			path, err := report.Save(text)
+			if err != nil {
+				return actionMsg{"report save: " + err.Error()}
+			}
+			if err := report.Copy(text); err != nil {
+				return actionMsg{"saved " + path + " (clipboard unavailable: " + err.Error() + ")"}
+			}
+			return actionMsg{"saved " + path + " and copied to clipboard"}
 		case "uninstall":
 			password := strings.TrimSpace(text)
 			if password == "" {
@@ -546,6 +575,9 @@ func (m Model) View() string {
 	switch m.tab {
 	case 1, 3, 4:
 		help = "[1-5/tab/←→] tabs  [↑↓] scroll  [r] refresh  [q] quit"
+		if m.tab == 1 {
+			help = "[1-5/tab/←→] tabs  [↑↓] scroll  [r] refresh  [c] report  [q] quit"
+		}
 	}
 	b.WriteString("\n\n" + dimStyle.Render(help))
 	return b.String()

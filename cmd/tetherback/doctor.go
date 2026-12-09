@@ -14,15 +14,44 @@ import (
 func cmdDoctor(cmd *cobra.Command, args []string) error {
 	c := &common
 	probeDaemon, _ := cmd.Flags().GetBool("probe-daemon")
+	reportFlag, _ := cmd.Flags().GetBool("report")
+	saveFlag, _ := cmd.Flags().GetBool("save")
+	copyFlag, _ := cmd.Flags().GetBool("copy")
+	sshPassword, _ := cmd.Flags().GetString("ssh-password")
+	reportMode := reportFlag || saveFlag || copyFlag
+
 	failures := 0
-	ok := func(name, detail string) { fmt.Printf("[ ok ] %-18s %s\n", name, detail) }
-	warn := func(name, detail string) { fmt.Printf("[warn] %-18s %s\n", name, detail) }
-	fail := func(name, detail string) { failures++; fmt.Printf("[fail] %-18s %s\n", name, detail) }
+	var lines []string
+	ok := func(name, detail string) {
+		lines = append(lines, fmt.Sprintf("[ ok ] %-18s %s", name, detail))
+		if !reportMode {
+			fmt.Println(lines[len(lines)-1])
+		}
+	}
+	warn := func(name, detail string) {
+		lines = append(lines, fmt.Sprintf("[warn] %-18s %s", name, detail))
+		if !reportMode {
+			fmt.Println(lines[len(lines)-1])
+		}
+	}
+	fail := func(name, detail string) {
+		failures++
+		lines = append(lines, fmt.Sprintf("[fail] %-18s %s", name, detail))
+		if !reportMode {
+			fmt.Println(lines[len(lines)-1])
+		}
+	}
+	emit := func(dev deviceView) error {
+		return emitDoctorReport(cmd, c, dev, lines, sshPassword, reportFlag, saveFlag, copyFlag)
+	}
 
 	cl := c.client()
 	devs, err := cl.ListDevices()
 	if err != nil {
 		fail("usbmuxd", err.Error())
+		if reportMode {
+			return emit(deviceView{})
+		}
 		return fmt.Errorf("doctor: usbmuxd unavailable")
 	}
 	ok("usbmuxd", fmt.Sprintf("%s (%d device(s))", cl.Socket, len(devs)))
@@ -33,8 +62,12 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 	}
 	if err != nil {
 		fail("device", err.Error())
+		if reportMode {
+			return emit(deviceView{})
+		}
 		return fmt.Errorf("doctor: no usable device")
 	}
+	view := deviceViewFrom(dev)
 	if !dev.IsUSB() {
 		fail("device", "connected over "+dev.Connection+", not USB")
 	} else {
@@ -89,6 +122,9 @@ func cmdDoctor(cmd *cobra.Command, args []string) error {
 		warn("daemon", "port 62080 not probed (use --probe-daemon)")
 	}
 
+	if reportMode {
+		return emit(view)
+	}
 	if failures > 0 {
 		return fmt.Errorf("doctor: %d check(s) failed", failures)
 	}

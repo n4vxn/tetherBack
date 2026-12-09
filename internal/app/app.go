@@ -104,12 +104,17 @@ func (a *App) SendControl(payload string) error {
 }
 
 func (a *App) Run(ctx context.Context) error {
+	var lastWaitLog time.Time
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
 		dev, err := a.mux.Find(a.opts.UDID, false)
 		if err != nil {
+			if lastWaitLog.IsZero() || time.Since(lastWaitLog) > 30*time.Second {
+				a.opts.Logf("waiting for device: %v", err)
+				lastWaitLog = time.Now()
+			}
 			select {
 			case <-ctx.Done():
 				return nil
@@ -144,6 +149,7 @@ func (a *App) Run(ctx context.Context) error {
 		err = sess.Handshake(hctx)
 		cancel()
 		if err != nil {
+			a.opts.Logf("handshake failed: %v", err)
 			sess.Close()
 			select {
 			case <-ctx.Done():

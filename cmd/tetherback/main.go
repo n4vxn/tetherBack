@@ -9,7 +9,14 @@ import (
 )
 
 func main() {
-	if err := newRootCmd().Execute(); err != nil {
+	err := newRootCmd().Execute()
+	if err != nil && hostLog != nil {
+		hostLog.Printf("error: %v", err)
+	}
+	if hostLog != nil {
+		_ = hostLog.Close()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "tetherback:", err)
 		os.Exit(1)
 	}
