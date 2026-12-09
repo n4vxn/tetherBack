@@ -262,6 +262,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.quitting = true
 			m.opts.App.Close()
 			return m, tea.Quit
+		case "1", "2", "3", "4", "5":
+			n := int(msg.String()[0] - '1')
+			if n < len(tabs) {
+				m.tab = n
+				m.menu = 0
+				m.refreshViewport()
+				return m, m.refreshTab()
+			}
 		case "tab", "right":
 			m.tab = (m.tab + 1) % len(tabs)
 			m.menu = 0
@@ -539,10 +547,10 @@ func (m Model) View() string {
 	if m.toast != "" {
 		b.WriteString("\n\n" + dimStyle.Render(m.toast))
 	}
-	help := "[tab/←→] tabs  [↑↓] select  [enter] activate  [q] quit"
+	help := "[1-5/tab/←→] tabs  [↑↓] select  [enter] activate  [q] quit"
 	switch m.tab {
 	case 1, 3, 4:
-		help = "[tab/←→] tabs  [↑↓] scroll  [r] refresh  [q] quit"
+		help = "[1-5/tab/←→] tabs  [↑↓] scroll  [r] refresh  [q] quit"
 	}
 	b.WriteString("\n\n" + dimStyle.Render(help))
 	return b.String()

@@ -29,6 +29,6 @@
     <text x="45" y="431">Show CA profile URL</text>
     <text x="45" y="463">Uninstall TetherBack</text>
 
-    <text x="8" y="550" fill="#a9a9a9">[tab/↔] tabs   [↑↓] select   [enter] activate   [q] quit</text>
+    <text x="8" y="550" fill="#a9a9a9">[1-5/tab/↔] tabs   [↑↓] select   [enter] activate   [q] quit</text>
   </g>
 </svg>
