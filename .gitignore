@@ -1,0 +1,16 @@
+# Build artifacts
+build/
+
+# The restore IPSW is large and not part of the source tree
+*.ipsw
+
+# Local development artifacts
+work/
+
+# macOS noise
+.DS_Store
+**/.DS_Store
+
+# Local host state (never commit CA private keys)
+.cablenet/
+

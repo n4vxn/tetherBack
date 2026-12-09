@@ -1,0 +1,446 @@
+/*
+ * CableNet.dylib - MobileSubstrate tweak for iPhone OS 3.1.3
+ *
+ * When cablenetd has an active USB tunnel, this tweak:
+ *   1. reports the network as reachable to SCNetworkReachability clients;
+ *   2. points CFNetwork / NSURLConnection / Safari at the local HTTP proxy;
+ *   3. provides an "open URL" / clipboard bridge from the host.
+ *
+ * When the tunnel goes away (active file removed or stale), every hook falls
+ * back to the original implementation within half a second.
+ */
+
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import <SystemConfiguration/SystemConfiguration.h>
+#import <CFNetwork/CFNetwork.h>
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <pthread.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/sysctl.h>
+#include <sys/utsname.h>
+#include <time.h>
+
+typedef void (*MSHookFunction_t)(void *symbol, void *replace, void **result);
+
+static MSHookFunction_t g_MSHookFunction = NULL;
+static Boolean g_enabled = true;
+static int g_proxyPort = 8080;
+static const char *kStateDir = "/var/mobile/Media/CableNet";
+static char g_activePath[512];
+static char g_actionPath[512];
+static char g_logPath[512];
+
+static pthread_mutex_t g_proxyLock = PTHREAD_MUTEX_INITIALIZER;
+static CFDictionaryRef g_proxyDict = NULL;
+
+static volatile int g_cachedActive = 0;
+static volatile time_t g_lastActiveCheck = 0;
+
+/* iPhone OS 3.1.3 / armv6 private symbols. These are local symbols in the
+ * shipped dylibs, so dlsym cannot find them; resolve the image and add the
+ * verified offsets. Thumb functions carry the low bit in the call address. */
+#define CN_CF_PRIVATE_OFFSET 0xcc18
+#define CN_SC_PRIVATE_OFFSET 0x17c28
+
+static void *cn_image_base(const char *needle) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, needle)) {
+            return (void *)_dyld_get_image_header(i);
+        }
+    }
+    return NULL;
+}
+
+static int cn_private_offsets_ok(void) {
+    struct utsname u;
+    if (uname(&u) != 0) return 0;
+    /* Darwin 9.x == iPhone OS 3.x. */
+    if (u.release[0] != '9') return 0;
+    int subtype = 0;
+    size_t len = sizeof(subtype);
+    if (sysctlbyname("hw.cpusubtype", &subtype, &len, NULL, 0) == 0) {
+        if (subtype != 6 && subtype != 0) return 0; /* armv6 only */
+    }
+    return 1;
+}
+
+static void cnlog(NSString *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+    if (!msg) return;
+    FILE *f = fopen(g_logPath, "a");
+    if (f) {
+        struct stat st;
+        if (fstat(fileno(f), &st) == 0 && st.st_size > 262144) {
+            ftruncate(fileno(f), 0);
+        }
+        fprintf(f, "%ld %s\n", (long)time(NULL), [msg UTF8String]);
+        fclose(f);
+    }
+    [msg release];
+}
+
+static void cn_read_prefs(void) {
+    CFStringRef app = CFSTR("com.n4vxn.cablenet");
+    CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("Enabled"), app);
+    if (v) {
+        g_enabled = (CFGetTypeID(v) == CFBooleanGetTypeID()) ? CFBooleanGetValue(v) : true;
+        CFRelease(v);
+    }
+    v = CFPreferencesCopyAppValue(CFSTR("ProxyPort"), app);
+    if (v) {
+        if (CFGetTypeID(v) == CFNumberGetTypeID()) {
+            int p = 0;
+            CFNumberGetValue(v, kCFNumberIntType, &p);
+            if (p > 0 && p < 65536) g_proxyPort = p;
+        }
+        CFRelease(v);
+    }
+}
+
+static int cn_active(void) {
+    if (!g_enabled) return 0;
+    time_t now = time(NULL);
+    if (now - g_lastActiveCheck < 1 && now >= g_lastActiveCheck) {
+        return g_cachedActive;
+    }
+    g_lastActiveCheck = now;
+    struct stat st;
+    int active = 0;
+    if (stat(g_activePath, &st) == 0) {
+        if (now - st.st_mtime < 12) active = 1;
+    }
+    g_cachedActive = active;
+    return active;
+}
+
+static CFMutableDictionaryRef cn_build_proxy_dict(void) {
+    CFMutableDictionaryRef d = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (!d) return NULL;
+    int one = 1, zero = 0;
+    CFNumberRef n1 = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &one);
+    CFNumberRef n0 = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &zero);
+    CFNumberRef port = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &g_proxyPort);
+    CFStringRef host = CFStringCreateWithCString(kCFAllocatorDefault, "127.0.0.1", kCFStringEncodingUTF8);
+    CFMutableArrayRef ex = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+    CFArrayAppendValue(ex, CFSTR("localhost"));
+    CFArrayAppendValue(ex, CFSTR("127.0.0.1"));
+    CFArrayAppendValue(ex, CFSTR("::1"));
+    CFArrayAppendValue(ex, CFSTR("*.local"));
+
+    CFDictionarySetValue(d, CFSTR("HTTPEnable"), n1);
+    CFDictionarySetValue(d, CFSTR("HTTPProxy"), host);
+    CFDictionarySetValue(d, CFSTR("HTTPPort"), port);
+    CFDictionarySetValue(d, CFSTR("HTTPSEnable"), n1);
+    CFDictionarySetValue(d, CFSTR("HTTPSProxy"), host);
+    CFDictionarySetValue(d, CFSTR("HTTPSPort"), port);
+    CFDictionarySetValue(d, CFSTR("SOCKSEnable"), n0);
+    CFDictionarySetValue(d, CFSTR("ProxyAutoConfigEnable"), n0);
+    CFDictionarySetValue(d, CFSTR("ProxyAutoDiscoveryEnable"), n0);
+    CFDictionarySetValue(d, CFSTR("ExcludeSimpleHostnames"), n0);
+    CFDictionarySetValue(d, CFSTR("ExceptionsList"), ex);
+
+    CFRelease(n1);
+    CFRelease(n0);
+    CFRelease(port);
+    CFRelease(host);
+    CFRelease(ex);
+    return d;
+}
+
+static CFDictionaryRef cn_proxy_settings(void) {
+    CFDictionaryRef out = NULL;
+    pthread_mutex_lock(&g_proxyLock);
+    if (!g_proxyDict) {
+        g_proxyDict = cn_build_proxy_dict();
+    }
+    if (g_proxyDict) {
+        out = (CFDictionaryRef)CFRetain(g_proxyDict);
+    }
+    pthread_mutex_unlock(&g_proxyLock);
+    return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hooks                                                               */
+/* ------------------------------------------------------------------ */
+
+static Boolean (*orig_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabilityFlags *);
+static Boolean (*orig_private_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabilityFlags *);
+
+static Boolean hook_reach_flags(SCNetworkReachabilityRef target, SCNetworkReachabilityFlags *flags) {
+    if (cn_active() && flags) {
+        *flags = kSCNetworkReachabilityFlagsReachable;
+        return true;
+    }
+    return orig_reach_flags ? orig_reach_flags(target, flags) : false;
+}
+
+static Boolean hook_private_reach_flags(SCNetworkReachabilityRef target, SCNetworkReachabilityFlags *flags) {
+    if (cn_active() && flags) {
+        *flags = kSCNetworkReachabilityFlagsReachable;
+        return true;
+    }
+    return orig_private_reach_flags ? orig_private_reach_flags(target, flags) : false;
+}
+
+static CFDictionaryRef (*orig_copy_proxies)(SCDynamicStoreRef);
+static CFDictionaryRef hook_copy_proxies(SCDynamicStoreRef store) {
+    if (cn_active()) {
+        CFDictionaryRef d = cn_proxy_settings();
+        if (d) return d;
+    }
+    return orig_copy_proxies ? orig_copy_proxies(store) : NULL;
+}
+
+static CFDictionaryRef (*orig_cf_proxy_public)(void);
+static CFDictionaryRef (*orig_cf_proxy_private)(void);
+static CFDictionaryRef hook_cf_proxy_public(void) {
+    if (cn_active()) {
+        CFDictionaryRef d = cn_proxy_settings();
+        if (d) return d;
+    }
+    return orig_cf_proxy_public ? orig_cf_proxy_public() : NULL;
+}
+static CFDictionaryRef hook_cf_proxy_private(void) {
+    if (cn_active()) {
+        CFDictionaryRef d = cn_proxy_settings();
+        if (d) return d;
+    }
+    return orig_cf_proxy_private ? orig_cf_proxy_private() : NULL;
+}
+
+static CFArrayRef (*orig_cf_proxies_for_url)(CFURLRef, CFDictionaryRef);
+static CFArrayRef hook_cf_proxies_for_url(CFURLRef url, CFDictionaryRef settings) {
+    if (!url || !cn_active()) {
+        return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
+    }
+    CFStringRef scheme = CFURLCopyScheme(url);
+    if (!scheme) {
+        return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
+    }
+    int isHTTP = CFStringCompare(scheme, CFSTR("http"), kCFCompareCaseInsensitive) == kCFCompareEqualTo;
+    int isHTTPS = CFStringCompare(scheme, CFSTR("https"), kCFCompareCaseInsensitive) == kCFCompareEqualTo;
+    if (!isHTTP && !isHTTPS) {
+        CFRelease(scheme);
+        return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
+    }
+    CFStringRef host = CFURLCopyHostName(url);
+    if (host) {
+        if (CFStringCompare(host, CFSTR("localhost"), kCFCompareCaseInsensitive) == kCFCompareEqualTo ||
+            CFStringCompare(host, CFSTR("127.0.0.1"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
+            CFRelease(host);
+            CFRelease(scheme);
+            return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
+        }
+        CFRelease(host);
+    }
+    int port = g_proxyPort;
+    CFNumberRef portNum = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &port);
+    CFStringRef proxyHost = CFStringCreateWithCString(kCFAllocatorDefault, "127.0.0.1", kCFStringEncodingUTF8);
+    CFStringRef type = isHTTPS ? kCFProxyTypeHTTPS : kCFProxyTypeHTTP;
+    const void *keys[] = { kCFProxyTypeKey, kCFProxyHostNameKey, kCFProxyPortNumberKey };
+    const void *vals[] = { type, proxyHost, portNum };
+    CFDictionaryRef entry = CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 3,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const void *arrVal[] = { entry };
+    CFArrayRef arr = CFArrayCreate(kCFAllocatorDefault, arrVal, 1, &kCFTypeArrayCallBacks);
+    if (entry) CFRelease(entry);
+    if (portNum) CFRelease(portNum);
+    if (proxyHost) CFRelease(proxyHost);
+    CFRelease(scheme);
+    if (arr) return arr;
+    return orig_cf_proxies_for_url ? orig_cf_proxies_for_url(url, settings) : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* SpringBoard action bridge                                            */
+/* ------------------------------------------------------------------ */
+
+@interface CableNetActions : NSObject {
+    unsigned long long _lastSeq;
+}
+- (void)poll;
+- (void)perform:(NSDictionary *)action;
+@end
+
+@implementation CableNetActions
+
+- (id)init {
+    self = [super init];
+    if (self) {
+        _lastSeq = 0;
+        [NSThread detachNewThreadSelector:@selector(poll) toTarget:self withObject:nil];
+    }
+    return self;
+}
+
+- (void)poll {
+    while (1) {
+        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        NSString *text = [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:g_actionPath]
+                                                   encoding:NSUTF8StringEncoding
+                                                      error:NULL];
+        if (text) {
+            NSRange nl1 = [text rangeOfString:@"\n"];
+            if (nl1.location != NSNotFound) {
+                NSString *head = [text substringToIndex:nl1.location];
+                if ([head hasPrefix:@"SEQ "]) {
+                    unsigned long long seq = strtoull([[head substringFromIndex:4] UTF8String], NULL, 10);
+                    if (seq > _lastSeq) {
+                        _lastSeq = seq;
+                        NSRange rest = NSMakeRange(nl1.location + 1, [text length] - nl1.location - 1);
+                        NSRange nl2 = [text rangeOfString:@"\n" options:0 range:rest];
+                        if (nl2.location != NSNotFound) {
+                            NSString *kind = [text substringWithRange:NSMakeRange(rest.location, nl2.location - rest.location)];
+                            NSString *value = [text substringFromIndex:nl2.location + 1];
+                            NSDictionary *action = [NSDictionary dictionaryWithObjectsAndKeys:
+                                kind, @"kind", value, @"value", nil];
+                            [self performSelectorOnMainThread:@selector(perform:) withObject:action waitUntilDone:NO];
+                        }
+                    }
+                }
+            }
+        }
+        [pool drain];
+        [NSThread sleepForTimeInterval:0.4];
+    }
+}
+
+- (void)perform:(NSDictionary *)action {
+    NSString *kind = [action objectForKey:@"kind"];
+    NSString *value = [action objectForKey:@"value"];
+    if ([kind isEqualToString:@"OPENURL"]) {
+        NSURL *url = [NSURL URLWithString:value];
+        if (url) {
+            cnlog(@"opening URL %@", value);
+            [[UIApplication sharedApplication] openURL:url];
+        }
+    } else if ([kind isEqualToString:@"CLIPBOARD"]) {
+        cnlog(@"setting clipboard (%lu chars)", (unsigned long)[value length]);
+        [[UIPasteboard generalPasteboard] setString:value];
+    }
+}
+@end
+
+/* ------------------------------------------------------------------ */
+/* Init                                                                */
+/* ------------------------------------------------------------------ */
+
+static int g_hooks_installed = 0;
+
+static int cn_find_mshook(void) {
+    if (g_MSHookFunction) return 1;
+    g_MSHookFunction = (MSHookFunction_t)dlsym(RTLD_DEFAULT, "MSHookFunction");
+    if (!g_MSHookFunction) {
+        void *sub = dlopen("/usr/lib/libsubstrate.dylib", RTLD_LAZY | RTLD_GLOBAL);
+        if (!sub) sub = dlopen("/usr/lib/libsubstrate.0.dylib", RTLD_LAZY | RTLD_GLOBAL);
+        if (!sub) sub = dlopen("/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate", RTLD_LAZY | RTLD_GLOBAL);
+        if (sub) g_MSHookFunction = (MSHookFunction_t)dlsym(sub, "MSHookFunction");
+    }
+    return g_MSHookFunction != NULL;
+}
+
+static void cn_install_hooks(void) {
+    if (g_hooks_installed || !g_MSHookFunction) return;
+    g_hooks_installed = 1;
+
+    void *reach = dlsym(RTLD_DEFAULT, "SCNetworkReachabilityGetFlags");
+    if (reach) {
+        g_MSHookFunction(reach, (void *)hook_reach_flags, (void **)&orig_reach_flags);
+    } else {
+        cnlog(@"SCNetworkReachabilityGetFlags not found");
+    }
+    void *privReach = NULL;
+    if (cn_private_offsets_ok()) {
+        void *scImage = cn_image_base("SystemConfiguration.framework/SystemConfiguration");
+        if (scImage) {
+            privReach = (void *)((uintptr_t)scImage + CN_SC_PRIVATE_OFFSET);
+        }
+    }
+    if (!privReach) {
+        privReach = dlsym(RTLD_DEFAULT, "__SCNetworkReachabilityGetFlags");
+    }
+    if (privReach) {
+        g_MSHookFunction(privReach, (void *)hook_private_reach_flags, (void **)&orig_private_reach_flags);
+    }
+
+    void *copyProxies = dlsym(RTLD_DEFAULT, "SCDynamicStoreCopyProxies");
+    if (copyProxies) {
+        g_MSHookFunction(copyProxies, (void *)hook_copy_proxies, (void **)&orig_copy_proxies);
+    }
+    void *cfSettings = dlsym(RTLD_DEFAULT, "CFNetworkCopySystemProxySettings");
+    if (cfSettings) {
+        g_MSHookFunction(cfSettings, (void *)hook_cf_proxy_public, (void **)&orig_cf_proxy_public);
+    }
+    void *cfPrivate = NULL;
+    if (cn_private_offsets_ok()) {
+        void *cfImage = cn_image_base("CFNetwork.framework/CFNetwork");
+        if (cfImage) {
+            /* Thumb function: bit 0 of the call address is set. */
+            cfPrivate = (void *)((uintptr_t)cfImage + CN_CF_PRIVATE_OFFSET + 1);
+        }
+    }
+    if (!cfPrivate) {
+        cfPrivate = dlsym(RTLD_DEFAULT, "__CFNetworkCopySystemProxySettings");
+    }
+    if (cfPrivate) {
+        g_MSHookFunction(cfPrivate, (void *)hook_cf_proxy_private, (void **)&orig_cf_proxy_private);
+    } else {
+        cnlog(@"private CFNetwork proxy symbol unavailable");
+    }
+    void *cfForURL = dlsym(RTLD_DEFAULT, "CFNetworkCopyProxiesForURL");
+    if (cfForURL) {
+        g_MSHookFunction(cfForURL, (void *)hook_cf_proxies_for_url, (void **)&orig_cf_proxies_for_url);
+    } else {
+        cnlog(@"CFNetworkCopyProxiesForURL not found");
+    }
+    cnlog(@"hooks installed");
+}
+
+static void *cn_bootstrap_thread(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 150; i++) {
+        if (!g_hooks_installed && cn_find_mshook()) {
+            cn_install_hooks();
+            return NULL;
+        }
+        usleep(100000);
+    }
+    cnlog(@"MSHookFunction still unavailable; tweak inactive");
+    return NULL;
+}
+
+__attribute__((constructor))
+static void CableNetInit(void) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    snprintf(g_activePath, sizeof(g_activePath), "%s/active", kStateDir);
+    snprintf(g_actionPath, sizeof(g_actionPath), "%s/action", kStateDir);
+    snprintf(g_logPath, sizeof(g_logPath), "%s/tweak.log", kStateDir);
+
+    cn_read_prefs();
+    NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
+    if ([bundle isEqualToString:@"com.apple.springboard"]) {
+        [[[CableNetActions alloc] init] autorelease];
+    }
+    if (cn_find_mshook()) {
+        cn_install_hooks();
+    } else {
+        /* Substrate may finish initializing after this constructor on very old
+         * iOS releases. Retry briefly on a background thread. */
+        pthread_t t;
+        if (pthread_create(&t, NULL, cn_bootstrap_thread, NULL) == 0) {
+            pthread_detach(t);
+        }
+    }
+    cnlog(@"loaded in %@ (port %d, enabled=%d, hookfn=%d)", bundle, g_proxyPort, g_enabled, g_MSHookFunction != NULL);
+    [pool drain];
+}
