@@ -364,34 +364,68 @@ static CFArrayRef hook_tb_supported(void) {
 
 static CFDictionaryRef hook_tb_current(CFStringRef ifname) {
     if (tb_active() && ifname && CFStringCompare(ifname, CFSTR("en0"), 0) == kCFCompareEqualTo) {
-        const void *keys[] = { CFSTR("SSID"), CFSTR("BSSID"), CFSTR("SSIDDATA") };
-        const void *vals[] = { CFSTR("TetherBack"), CFSTR("00:11:22:33:44:55"), CFSTR("TetherBack") };
-        return CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 3,
-            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        /* SSID is a string, but CaptiveNetwork clients read SSIDDATA as
+         * CFData/NSData. Returning a CFString there crashes callers that use
+         * bytes/CFDataGetBytePtr. */
+        const UInt8 ssidBytes[] = "TetherBack";
+        CFDataRef ssidData = CFDataCreate(kCFAllocatorDefault, ssidBytes, sizeof(ssidBytes) - 1);
+        if (ssidData) {
+            const void *keys[] = { CFSTR("SSID"), CFSTR("BSSID"), CFSTR("SSIDDATA") };
+            const void *vals[] = { CFSTR("TetherBack"), CFSTR("00:11:22:33:44:55"), ssidData };
+            CFDictionaryRef info = CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 3,
+                &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+            CFRelease(ssidData);
+            return info;
+        }
     }
     return orig_tb_current ? orig_tb_current(ifname) : NULL;
 }
 
-static IMP orig_wifi_enabled = NULL;
-static IMP orig_wifi_associated = NULL;
-static IMP orig_wifi_powering = NULL;
+static IMP orig_wifi_enabled_legacy = NULL;
+static IMP orig_wifi_enabled_modern = NULL;
+static IMP orig_wifi_associated_legacy = NULL;
+static IMP orig_wifi_associated_modern = NULL;
+static IMP orig_wifi_powering_on = NULL;
+static IMP orig_wifi_powering_off = NULL;
 static IMP orig_wifi_powered = NULL;
-static IMP orig_wifi_name = NULL;
-static IMP orig_wifi_bars = NULL;
+static IMP orig_wifi_name_legacy = NULL;
+static IMP orig_wifi_name_modern = NULL;
+static IMP orig_wifi_bars_legacy = NULL;
+static IMP orig_wifi_bars_modern = NULL;
+
+/* A class may expose both an old and a new selector. Keep one original IMP
+ * per selector; reusing one pointer makes the fallback call the wrong method
+ * when TetherBack is inactive. */
+static IMP tb_original_for(SEL cmd, const char *legacyName, IMP legacyImp,
+                           const char *modernName, IMP modernImp) {
+    if (sel_isEqual(cmd, sel_registerName(legacyName))) return legacyImp;
+    if (modernName && sel_isEqual(cmd, sel_registerName(modernName))) return modernImp;
+    return legacyImp ? legacyImp : modernImp;
+}
 
 static BOOL hook_wifi_enabled(id self, SEL _cmd) {
     if (tb_active()) return YES;
-    return orig_wifi_enabled ? ((BOOL (*)(id, SEL))orig_wifi_enabled)(self, _cmd) : NO;
+    IMP orig = tb_original_for(_cmd, "isWiFiEnabled", orig_wifi_enabled_legacy,
+                               "wiFiEnabled", orig_wifi_enabled_modern);
+    return orig ? ((BOOL (*)(id, SEL))orig)(self, _cmd) : NO;
 }
 
 static BOOL hook_wifi_associated(id self, SEL _cmd) {
     if (tb_active()) return YES;
-    return orig_wifi_associated ? ((BOOL (*)(id, SEL))orig_wifi_associated)(self, _cmd) : NO;
+    IMP orig = tb_original_for(_cmd, "isWiFiAssociated", orig_wifi_associated_legacy,
+                               "isAssociated", orig_wifi_associated_modern);
+    return orig ? ((BOOL (*)(id, SEL))orig)(self, _cmd) : NO;
 }
 
 static BOOL hook_wifi_powering(id self, SEL _cmd) {
     if (tb_active()) return NO;
-    return orig_wifi_powering ? ((BOOL (*)(id, SEL))orig_wifi_powering)(self, _cmd) : NO;
+    IMP orig = NULL;
+    if (sel_isEqual(_cmd, sel_registerName("isPoweringOn"))) {
+        orig = orig_wifi_powering_on;
+    } else if (sel_isEqual(_cmd, sel_registerName("isPoweringOff"))) {
+        orig = orig_wifi_powering_off;
+    }
+    return orig ? ((BOOL (*)(id, SEL))orig)(self, _cmd) : NO;
 }
 
 static BOOL hook_wifi_powered(id self, SEL _cmd) {
@@ -401,19 +435,25 @@ static BOOL hook_wifi_powered(id self, SEL _cmd) {
 
 static id hook_wifi_name(id self, SEL _cmd) {
     if (tb_active()) return @"TetherBack";
-    return orig_wifi_name ? ((id (*)(id, SEL))orig_wifi_name)(self, _cmd) : nil;
+    IMP orig = tb_original_for(_cmd, "networkName", orig_wifi_name_legacy,
+                               "currentNetworkName", orig_wifi_name_modern);
+    return orig ? ((id (*)(id, SEL))orig)(self, _cmd) : nil;
 }
 
 static int hook_wifi_bars(id self, SEL _cmd) {
     if (tb_active()) return 3;
-    return orig_wifi_bars ? ((int (*)(id, SEL))orig_wifi_bars)(self, _cmd) : 0;
+    IMP orig = tb_original_for(_cmd, "wifiStrengthBars", orig_wifi_bars_legacy,
+                               "signalStrengthBars", orig_wifi_bars_modern);
+    return orig ? ((int (*)(id, SEL))orig)(self, _cmd) : 0;
 }
 
 static void tb_swizzle(Class cls, const char *name, IMP replacement, IMP *original) {
     if (!cls) return;
     Method m = class_getInstanceMethod(cls, sel_registerName(name));
     if (!m) return;
-    *original = method_getImplementation(m);
+    IMP current = method_getImplementation(m);
+    if (current == replacement) return;
+    *original = current;
     method_setImplementation(m, replacement);
 }
 
@@ -445,18 +485,18 @@ static void tb_wifi_hooks(void) {
     Class wifi = NSClassFromString(@"SBWiFiManager");
     if (wifi) {
         /* iPhone OS 3.x names. */
-        tb_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
-        tb_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
-        tb_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering);
-        tb_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering);
-        tb_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name);
-        tb_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
+        tb_swizzle(wifi, "isWiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled_legacy);
+        tb_swizzle(wifi, "isWiFiAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated_legacy);
+        tb_swizzle(wifi, "isPoweringOn", (IMP)hook_wifi_powering, &orig_wifi_powering_on);
+        tb_swizzle(wifi, "isPoweringOff", (IMP)hook_wifi_powering, &orig_wifi_powering_off);
+        tb_swizzle(wifi, "networkName", (IMP)hook_wifi_name, &orig_wifi_name_legacy);
+        tb_swizzle(wifi, "wifiStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars_legacy);
         /* iOS 7-9 names (verified against 9.3.6 SpringBoard). */
-        tb_swizzle(wifi, "wiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled);
-        tb_swizzle(wifi, "isAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated);
+        tb_swizzle(wifi, "wiFiEnabled", (IMP)hook_wifi_enabled, &orig_wifi_enabled_modern);
+        tb_swizzle(wifi, "isAssociated", (IMP)hook_wifi_associated, &orig_wifi_associated_modern);
         tb_swizzle(wifi, "isPowered", (IMP)hook_wifi_powered, &orig_wifi_powered);
-        tb_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name);
-        tb_swizzle(wifi, "signalStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars);
+        tb_swizzle(wifi, "currentNetworkName", (IMP)hook_wifi_name, &orig_wifi_name_modern);
+        tb_swizzle(wifi, "signalStrengthBars", (IMP)hook_wifi_bars, &orig_wifi_bars_modern);
     }
 }
 
