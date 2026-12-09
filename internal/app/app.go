@@ -24,6 +24,17 @@ type Options struct {
 	Logf      func(string, ...any)
 }
 
+type StatusView struct {
+	Device     usbmux.Device
+	Connected  bool
+	Since      time.Time
+	Streams    int64
+	BytesUp    int64
+	BytesDown  int64
+	Blocked    int64
+	TopBlocked []string
+}
+
 type App struct {
 	opts  Options
 	mux   *usbmux.Client
@@ -61,6 +72,25 @@ func (a *App) Status() (usbmux.Device, bool, time.Time, proxy.StatsSnapshot) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.device, a.connected, a.since, a.proxy.StatsSnapshot()
+}
+
+func (a *App) StatusView() StatusView {
+	dev, connected, since, st := a.Status()
+	return StatusView{
+		Device: dev, Connected: connected, Since: since,
+		Streams: st.Streams, BytesUp: st.BytesUp, BytesDown: st.BytesDown,
+		Blocked: st.Blocked, TopBlocked: st.TopBlocked,
+	}
+}
+
+func (a *App) SendControl(payload string) error {
+	a.mu.Lock()
+	s := a.session
+	a.mu.Unlock()
+	if s == nil {
+		return fmt.Errorf("not connected")
+	}
+	return s.SendControl([]byte(payload))
 }
 
 func (a *App) Run(ctx context.Context) error {

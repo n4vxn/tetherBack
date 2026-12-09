@@ -94,15 +94,18 @@ USB devices are attached, and offers to install the embedded `.deb` if
 dashboard (no alternate screen, scrollback preserved):
 
 ```text
-CABLENET  ● ONLINE  iPod touch 1G  Agent: v1.0
-USB: OK  Proxy :8080  SOCKS :1080  DNS :53  Streams: 4/256
-Down: 340 KB/s  Up: 12 KB/s  Blocked: 14  [d]octor [b]lock-ads [l]og [q]uit
-```
+Tabs: **Overview | Doctor | Traffic | Tools | Devices**
+- `tab` / `←` / `→` switch tabs
+- `↑` / `↓` select actions
+- `enter` activate
+- `r` rerun doctor
+- `q` / `ctrl+c` cleanly stop and restore configd state
 
-Hotkeys: `d` doctor, `b` toggle ad/tracker blocking, `l` show blocked domains,
-`u` uninstall, `q` cleanly stop the tunnel and restore configd state. Explicit
-commands (`cablenet run`, `cablenet install`, `cablenet doctor`, `cablenet dns`)
-still work for scripts.
+Overview cards show USB/ports, live rates, streams, blocked count, and CA URL.
+Doctor, Traffic, and Devices use scrollable viewports. Tools provides push URL,
+clipboard, CA profile, reinstall, and uninstall actions. Explicit commands
+(`cablenet run`, `cablenet install`, `cablenet doctor`, `cablenet dns`) still
+work for scripts.
 
 ## Quick start
 
