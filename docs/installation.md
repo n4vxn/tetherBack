@@ -28,7 +28,8 @@ Rebuilding the device package (optional):
 ## Build
 
 The device package is already embedded in `pkg/installer/assets/`, so building
-the host is enough:
+the host is enough. Prebuilt host binaries are on the
+[Releases](https://github.com/n4vxn/tetherBack/releases) page.
 
 ```sh
 go build -o build/tetherback ./cmd/tetherback

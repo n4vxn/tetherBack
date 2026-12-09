@@ -58,6 +58,9 @@ See [docs/compatibility.md](docs/compatibility.md) for details.
 The host builds from the same Go source on macOS, Linux, and Windows. The
 device package is already embedded, so you do not need the iOS SDK.
 
+Prebuilt host binaries are on the
+[Releases](https://github.com/n4vxn/tetherBack/releases) page.
+
 ```sh
 go build -o build/tetherback ./cmd/tetherback
 ./build/tetherback
