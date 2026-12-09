@@ -361,6 +361,7 @@ func (m *Model) sendInput(kind, text string) tea.Cmd {
 			if m.opts.Report == nil {
 				return actionMsg{"report: unavailable"}
 			}
+			logf("report requested")
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			text, err := m.opts.Report(ctx, strings.TrimSpace(text), checks)

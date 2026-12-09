@@ -26,9 +26,14 @@ func CollectDeviceReport(ctx context.Context, udid, password string) (DeviceRepo
 		return DeviceReport{}, err
 	}
 	opts := Options{Password: password}
+	if opts.Password == "" {
+		// The jailbreak default is the common case. Try it before spending the
+		// SSH timeout on an empty key-only attempt.
+		opts.Password = "alpine"
+	}
 	target, err := dialSSH(ctx, mux, dev.ID, opts)
 	if err != nil && password == "" {
-		opts.Password = "alpine"
+		opts.Password = ""
 		target, err = dialSSH(ctx, mux, dev.ID, opts)
 	}
 	if err != nil {
