@@ -21,6 +21,7 @@ import (
 
 	"cablenet/internal/mux"
 	"cablenet/internal/proxy"
+	"cablenet/pkg/installer"
 	"cablenet/pkg/usbmux"
 )
 
@@ -47,7 +48,7 @@ func main() {
 	args = args[1:]
 	var err error
 	switch cmd {
-	case "run":
+	case "run", "up":
 		err = cmdRun(args)
 	case "status":
 		err = cmdStatus(args)
@@ -59,8 +60,10 @@ func main() {
 		err = cmdPushURL(args)
 	case "clipboard", "paste":
 		err = cmdClipboard(args)
-	case "install", "deb":
+	case "install":
 		err = cmdInstall(args)
+	case "push-deb", "deb":
+		err = cmdPushDeb(args)
 	case "version", "-v", "--version":
 		fmt.Println("cablenet", version)
 	case "help", "-h", "--help":
@@ -442,6 +445,63 @@ func sendControl(c *commonFlags, payload string) error {
 
 func cmdInstall(args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	udid := fs.String("udid", "", "device UDID")
+	device := fs.String("device", "", "alias for --udid")
+	tier := fs.String("tier", "auto", "install tier: auto, ssh, ramdisk")
+	password := fs.String("ssh-password", "", "root SSH password (default: try keys, then alpine, then prompt)")
+	debPath := fs.String("deb", "", "local .deb (default: embedded/build artifact)")
+	yes := fs.Bool("yes", false, "non-interactive")
+	reboot := fs.Bool("reboot", false, "allow reboot if a tier requires it")
+	skipPreflight := fs.Bool("skip-preflight", false, "skip lockdownd compatibility check")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	path := *debPath
+	if path == "" {
+		for _, p := range []string{
+			"assets/com.n4vxn.cablenet_1.0_iphoneos-arm.deb",
+			"build/com.n4vxn.cablenet_1.0_iphoneos-arm.deb",
+		} {
+			if _, err := os.Stat(p); err == nil {
+				path = p
+				break
+			}
+		}
+	}
+	if path == "" {
+		return errors.New("install: no embedded .deb; run scripts/package_deb.sh or pass --deb")
+	}
+	deb, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if *udid == "" {
+		*udid = *device
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	res, err := installer.Install(ctx, installer.Options{
+		UDID:          *udid,
+		Password:      *password,
+		Tier:          *tier,
+		Deb:           deb,
+		DebName:       filepath.Base(path),
+		Yes:           *yes,
+		Reboot:        *reboot,
+		SkipPreflight: *skipPreflight,
+		Logf: func(format string, a ...any) {
+			fmt.Printf(format+"\n", a...)
+		},
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("installed via %s (%s) on %s\n", res.Tier, res.Mode, res.Device.UDID)
+	return nil
+}
+
+func cmdPushDeb(args []string) error {
+	fs := flag.NewFlagSet("push-deb", flag.ContinueOnError)
 	c := addCommon(fs)
 	pushOnly := fs.Bool("push-only", false, "copy to Cydia AutoInstall instead of running dpkg")
 	dest := fs.String("dest", "", "destination path for --push-only")
