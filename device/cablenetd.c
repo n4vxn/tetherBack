@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -108,6 +109,8 @@ static char g_active_path[PATH_MAX];
 static char g_action_path[PATH_MAX];
 static char g_log_path[PATH_MAX];
 static uint64_t g_action_seq = 0;
+static volatile time_t g_last_host_frame = 0;
+static int g_stream_count = 0;
 static int g_verbose = 0;
 static int g_use_system_proxy = 1;
 static volatile int g_proxy_applied = 0;
@@ -261,8 +264,21 @@ static void set_timeouts(int fd, int recv_sec, int send_sec) {
 /* ------------------------------------------------------------------ */
 
 static struct stream *stream_new(uint32_t id, int fd, uint8_t mode, const char *target, int host_open) {
+    pthread_mutex_lock(&g_streams_lock);
+    if (g_stream_count >= 256) {
+        pthread_mutex_unlock(&g_streams_lock);
+        logmsg("stream limit reached; rejecting connection");
+        return NULL;
+    }
+    g_stream_count++;
+    pthread_mutex_unlock(&g_streams_lock);
     struct stream *st = (struct stream *)calloc(1, sizeof(*st));
-    if (!st) return NULL;
+    if (!st) {
+        pthread_mutex_lock(&g_streams_lock);
+        g_stream_count--;
+        pthread_mutex_unlock(&g_streams_lock);
+        return NULL;
+    }
     st->id = id;
     st->fd = fd;
     st->mode = mode;
@@ -339,6 +355,7 @@ static void stream_unref(struct stream *st) {
         stream_remove_locked(st);
     }
     pthread_mutex_unlock(&st->lock);
+    if (free_it && g_stream_count > 0) g_stream_count--;
     pthread_mutex_unlock(&g_streams_lock);
     if (!free_it) return;
     if (st->deb_path) {
@@ -541,8 +558,8 @@ static void handle_control(const uint8_t *payload, uint32_t len) {
         }
     } else if (strcmp(cmd, "status") == 0) {
         char status[256];
-        snprintf(status, sizeof(status), "status\tcablenetd %s pid=%d usb=%d http=%d socks=%d",
-                 CN_VERSION, (int)getpid(), g_usb_fd >= 0, g_http_port, g_socks_port);
+        snprintf(status, sizeof(status), "status\tcablenetd %s pid=%d usb=%d http=%d socks=%d configd=%d",
+                 CN_VERSION, (int)getpid(), g_usb_fd >= 0, g_http_port, g_socks_port, g_proxy_applied);
         send_frame(g_usb_fd, T_CONTROL, 0, status, (uint32_t)strlen(status));
     } else if (strcmp(cmd, "ping") == 0) {
         send_frame(g_usb_fd, T_CONTROL, 0, "pong\t", 5);
@@ -807,8 +824,12 @@ static void *usb_session_thread(void *arg) {
         if (read_frame(fd, &type, &id, &payload, &len) != 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 if (!g_running) break;
-                touch_active();
                 time_t now = time(NULL);
+                if (g_last_host_frame && now - g_last_host_frame > 10) {
+                    logmsg("host heartbeat timeout");
+                    break;
+                }
+                touch_active();
                 if (g_use_system_proxy && now - last_proxy_refresh >= 4) {
                     cn_system_proxy_enable(g_http_port, g_state_dir);
                     last_proxy_refresh = now;
@@ -817,6 +838,7 @@ static void *usb_session_thread(void *arg) {
             }
             break;
         }
+        g_last_host_frame = time(NULL);
         handle_usb_frame(type, id, payload, len);
         free(payload);
     }
@@ -1307,6 +1329,14 @@ static void on_signal(int sig) {
 int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) g_verbose = 1;
+    }
+    struct rlimit rl;
+    rl.rlim_cur = 4096;
+    rl.rlim_max = 4096;
+    if (setrlimit(RLIMIT_NOFILE, &rl) != 0) {
+        rl.rlim_cur = 1024;
+        rl.rlim_max = 1024;
+        setrlimit(RLIMIT_NOFILE, &rl);
     }
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_signal);
