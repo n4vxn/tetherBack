@@ -61,7 +61,7 @@ restored on disconnect, uninstall, or daemon restart.
 | Path | Purpose |
 |---|---|
 | `cmd/cablenet/` | Host CLI |
-| `internal/usbmux/` | Pure-Go usbmuxd client (protocol v1 plist + legacy binary fallback) |
+| `pkg/usbmux/` | Pure-Go usbmuxd client (protocol v1 plist + legacy binary fallback) |
 | `internal/mux/` | Stream multiplexer over one USB TCP connection |
 | `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
 | `device/cablenetd.c` | On-device daemon |

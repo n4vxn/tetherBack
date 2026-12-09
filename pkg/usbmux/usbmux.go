@@ -259,30 +259,47 @@ func (c *Client) ListDevices() ([]Device, error) {
 		if !ok {
 			continue
 		}
-		d := Device{ID: uint32(asUint(m["DeviceID"])), Properties: m}
-		if props, ok := m["Properties"].(map[string]any); ok {
-			d.Properties = props
-			if d.ID == 0 {
-				d.ID = uint32(asUint(props["DeviceID"]))
-			}
-			d.SerialNumber = asString(props["SerialNumber"])
-			d.UDID = asString(props["UniqueDeviceID"])
-			if d.UDID == "" {
-				d.UDID = d.SerialNumber
-			}
-			d.ProductID = uint32(asUint(props["ProductID"]))
-			d.LocationID = uint32(asUint(props["LocationID"]))
-			d.Connection = asString(props["ConnectionType"])
+		devices = append(devices, deviceFromMap(m))
+	}
+	return devices, nil
+}
+
+func deviceFromMap(m map[string]any) Device {
+	d := Device{ID: uint32(asUint(m["DeviceID"])), Properties: m}
+	if props, ok := m["Properties"].(map[string]any); ok {
+		d.Properties = props
+		if d.ID == 0 {
+			d.ID = uint32(asUint(props["DeviceID"]))
 		}
-		if d.SerialNumber == "" {
-			d.SerialNumber = asString(m["SerialNumber"])
-		}
+		d.SerialNumber = asString(props["SerialNumber"])
+		d.UDID = asString(props["UniqueDeviceID"])
 		if d.UDID == "" {
 			d.UDID = d.SerialNumber
 		}
-		devices = append(devices, d)
+		d.ProductID = uint32(asUint(props["ProductID"]))
+		d.LocationID = uint32(asUint(props["LocationID"]))
+		d.Connection = asString(props["ConnectionType"])
 	}
-	return devices, nil
+	if d.SerialNumber == "" {
+		d.SerialNumber = asString(m["SerialNumber"])
+	}
+	if d.UDID == "" {
+		d.UDID = d.SerialNumber
+	}
+	return d
+}
+
+// IsUSB reports whether the device is connected over the USB transport.
+// usbmuxd may also report Wi-Fi sync devices; CableNet only wants USB.
+func (d Device) IsUSB() bool {
+	c := strings.ToLower(strings.TrimSpace(d.Connection))
+	return c == "" || c == "usb"
+}
+
+// EncodePortNumber converts a TCP port to the htons-style integer that
+// usbmuxd expects inside the PortNumber plist value.
+func EncodePortNumber(port uint16) uint64 {
+	return uint64((port << 8) | (port >> 8))
 }
 
 // Find selects a device by numeric ID, UDID, or serial number. An empty
@@ -368,7 +385,7 @@ func (c *Client) v2Connect(deviceID uint32, port uint16) (net.Conn, error) {
 		"ProgName":            "cablenet",
 		"kLibUSBMuxVersion":   uint64(3),
 		"DeviceID":            uint64(deviceID),
-		"PortNumber":          uint64((port << 8) | (port >> 8)),
+		"PortNumber":          EncodePortNumber(port),
 	}
 	if err := sendPlist(conn, 2, req); err != nil {
 		return nil, err
