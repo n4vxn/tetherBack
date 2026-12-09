@@ -8,6 +8,8 @@ transcodes modern images so that old WebKit can load current websites. The
 device-side daemon publishes reachability and proxy state through configd and
 bridges local proxy connections over the USB cable.
 
+![TetherBack interactive dashboard](docs/tui.png)
+
 ## What it does
 
 - USB reverse tethering through `usbmuxd` — no Wi-Fi required.
