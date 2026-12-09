@@ -63,6 +63,7 @@ restored on disconnect, uninstall, or daemon restart.
 | `cmd/cablenet/` | Host CLI |
 | `pkg/usbmux/` | Pure-Go usbmuxd client, hotplug watcher, pair records |
 | `pkg/installer/` | USB SSH / AFC2 / ramdisk installer and embedded deb |
+| `pkg/dnsproxy/` | Optional AAAA-suppressing DNS forwarder |
 | `internal/mux/` | Stream multiplexer over one USB TCP connection |
 | `internal/proxy/` | HTTP CONNECT, SOCKS5, TLS MITM, Brotli/Zstd, WebP/AVIF transcoding |
 | `device/cablenetd.c` | On-device daemon |
@@ -183,6 +184,34 @@ In `--tls-proxy` mode the host:
 - converts WebP and AVIF to JPEG/PNG;
 - downscales oversized images;
 - strips CSP/HSTS/COOP/COEP/Alt-Svc headers.
+
+## Diagnostics
+
+```sh
+./build/cablenet doctor
+```
+
+Checks usbmuxd, USB transport, lockdownd/trust state, SSH, AFC2, the device
+proxy port, and (optionally) the daemon control port. `--probe-daemon` opens
+port 62080 and will preempt an active `cablenet run` session.
+
+Optional DNS forwarder for legacy devices (AAAA stripped, A records cached,
+optional sinkhole list):
+
+```sh
+./build/cablenet dns --listen 127.0.0.1:53 --upstream 1.1.1.1:53
+```
+
+## Hardening
+
+- `cablenetd` raises `RLIMIT_NOFILE` to 4096 at startup.
+- Stream table is capped at 256 concurrent streams.
+- Host keepalive is 3 s; the daemon tears down configd state after a 10 s
+  heartbeat silence or a closed USB socket.
+- configd keys are re-asserted every few seconds while USB is alive.
+- Startup recovery restores snapshotted configd keys after a crash or power
+  loss.
+- AFC2 and SSH uploads are cleaned up on success or failure.
 
 ## Notes and limitations
 
