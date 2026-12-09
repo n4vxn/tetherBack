@@ -63,13 +63,14 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 	if !opts.SkipPreflight {
 		info, err := ReadLockdownInfo(mux, dev)
 		if err != nil {
-			return res, fmt.Errorf("%w. Unlock the device and tap Trust, then retry", err)
+			opts.logf("warning: lockdownd pre-flight unavailable (%v); continuing over USB SSH", err)
+		} else {
+			res.Info = info
+			if err := info.ValidateTarget(); err != nil {
+				return res, err
+			}
+			opts.logf("target: %s %s (%s)", info.ProductType, info.ProductVersion, info.CPUArchitecture)
 		}
-		res.Info = info
-		if err := info.ValidateTarget(); err != nil {
-			return res, err
-		}
-		opts.logf("target: %s %s (%s)", info.ProductType, info.ProductVersion, info.CPUArchitecture)
 	}
 
 	switch strings.ToLower(opts.Tier) {
@@ -242,7 +243,7 @@ func installRamdisk(ctx context.Context, t *sshTarget, opts Options) error {
 	return nil
 }
 
-func fileMode(mode int64) (m os.FileMode) {
+func fileMode(mode int64) os.FileMode {
 	return os.FileMode(mode & 0o7777)
 }
 
