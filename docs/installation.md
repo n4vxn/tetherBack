@@ -4,9 +4,12 @@
 
 Host:
 
-- Go 1.22+
-- macOS or Linux with `usbmuxd` (Windows support exists at the transport
-  layer but is untested)
+- Go 1.22+ (not needed when using a prebuilt binary)
+- macOS: built-in `usbmuxd`, no extra setup
+- Linux: `usbmuxd` installed and running, with the device paired
+- Windows: iTunes or Apple Devices running (Apple Mobile Device Service on
+  `127.0.0.1:27015`). This path compiles cleanly but has not been tested on
+  hardware.
 - A device already paired with the host
 
 Device:
@@ -16,18 +19,27 @@ Device:
 - OpenSSH recommended; AFC2 works only on firmware where lockdownd permits it
 - MobileSubstrate is optional but recommended
 
-Build requirements for the device package:
+Rebuilding the device package (optional):
 
-- iPhoneOS 3.1.3 SDK
+- macOS with the iPhoneOS 3.1.3 SDK
 - `clang`
 - `ldid` (optional but recommended for signing)
 
 ## Build
 
+The device package is already embedded in `pkg/installer/assets/`, so building
+the host is enough:
+
 ```sh
 go build -o build/tetherback ./cmd/tetherback
+```
+
+To rebuild the device package as well (macOS and the 3.1.3 SDK only):
+
+```sh
 ./scripts/build_device.sh
 ./scripts/package_deb.sh
+go build -o build/tetherback ./cmd/tetherback
 ```
 
 Outputs:
@@ -37,8 +49,20 @@ build/tetherback
 build/com.n4vxn.tetherback_1.0_iphoneos-arm.deb
 ```
 
-`package_deb.sh` also refreshes the embedded package at
-`pkg/installer/assets/`.
+`package_deb.sh` refreshes the embedded package at
+`pkg/installer/assets/`, so build the host binary after it.
+
+## Connect
+
+1. Prepare the host USB layer: macOS works out of the box, Linux needs
+   `usbmuxd` running, and Windows needs iTunes or Apple Devices installed
+   (experimental, untested).
+2. Plug in the jailbroken device, unlock it, and tap **Trust** if prompted.
+3. Run `./build/tetherback` and accept the USB install prompt if TetherBack is
+   not installed yet. Enter the device root SSH password when asked (default
+   `alpine`).
+4. Turn Wi-Fi off on the device, then open
+   `http://tetherback.test/ca.mobileconfig` in Safari once to trust HTTPS.
 
 ## Install over USB
 
@@ -84,7 +108,7 @@ and reboot the device.
 
 ## Trust the local CA
 
-With the tunnel running, open this on the device:
+With the tunnel running, open this in Safari on the device:
 
 ```text
 http://tetherback.test/ca.mobileconfig

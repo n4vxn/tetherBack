@@ -34,7 +34,7 @@ hardware. Treat them as experimental.
 | Family | Architecture | iOS range |
 |---|---|---|
 | iPhone 2G/3G | armv6 | 3.1 - 4.2.1 |
-| iPod touch 1G/2G | armv6 | 3.1 - 4.2.1 |
+| iPod touch 2G | armv6 | 3.1 - 4.2.1 |
 | iPhone 3GS/4/4S | armv7 | 3.1 - 6.1.6 (4S typically 5-6) |
 | iPod touch 3G/4G | armv7 | 3.1 - 6.1.6 |
 | iPad 1/2/3 | armv7 | 3.2 - 6.1.6 |

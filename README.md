@@ -9,7 +9,7 @@ Run one command on your computer, plug in your device, and browse or use apps no
 - **USB reverse tethering**: share your computer's internet over the USB cable with Wi-Fi off.
 - **Modern web support**: handles modern HTTPS and web compatibility on your computer so legacy Safari and apps still work.
 - **Zero-Wi-Fi USB setup**: installs onto the device directly over USB.
-
+- **Interactive terminal UI and CLI**: plug-and-play dashboard with optional scriptable commands and ad blocking.
 
 ## How it works
 
@@ -55,15 +55,25 @@ See [docs/compatibility.md](docs/compatibility.md) for details.
 
 ## Quick start
 
+The host builds from the same Go source on macOS, Linux, and Windows. The
+device package is already embedded, so you do not need the iOS SDK.
+
 ```sh
 go build -o build/tetherback ./cmd/tetherback
-./scripts/build_device.sh
-./scripts/package_deb.sh
 ./build/tetherback
 ```
 
-The TUI waits for a USB device, offers to install the embedded package if the
-daemon is missing, and then shows a live dashboard.
+### Connect
+
+1. Prepare the host USB layer: macOS works out of the box, Linux needs
+   `usbmuxd` running, and Windows needs iTunes or Apple Devices installed
+   (experimental, untested).
+2. Plug in the jailbroken device, unlock it, and tap **Trust** if prompted.
+3. Run `./build/tetherback` and accept the USB install prompt if TetherBack is
+   not installed yet. Enter the device root SSH password when asked (default
+   `alpine`).
+4. Turn Wi-Fi off on the device, then open
+   `http://tetherback.test/ca.mobileconfig` in Safari once to trust HTTPS.
 
 Scriptable equivalents:
 
@@ -74,12 +84,19 @@ Scriptable equivalents:
 ./build/tetherback dns --adblock
 ```
 
-Once the tunnel is running, install the CA profile once by opening this on the
-device:
+### Rebuild the device package (optional)
 
-```text
-http://tetherback.test/ca.mobileconfig
+Only needed if you change the daemon or tweak. Requires macOS with the
+iPhoneOS 3.1.3 SDK, `clang`, and optionally `ldid`:
+
+```sh
+./scripts/build_device.sh
+./scripts/package_deb.sh
+go build -o build/tetherback ./cmd/tetherback
 ```
+
+`package_deb.sh` refreshes the package embedded in `pkg/installer/assets/`, so
+build the host binary after it.
 
 ## Documentation
 
