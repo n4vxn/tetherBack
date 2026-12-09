@@ -1,5 +1,5 @@
 /*
- * TetherBack.dylib - MobileSubstrate tweak for iPhone OS 3.1.3
+ * TetherBack.dylib - MobileSubstrate tweak for 32-bit iOS 3.1-9.3.6
  *
  * When tetherbackd has an active USB tunnel, this tweak:
  *   1. reports the network as reachable to SCNetworkReachability clients;
@@ -47,7 +47,9 @@ static int g_notifyToken = -1;
 
 /* iPhone OS 3.1.3 / armv6 private symbols. These are local symbols in the
  * shipped dylibs, so dlsym cannot find them; resolve the image and add the
- * verified offsets. Thumb functions carry the low bit in the call address. */
+ * verified offsets. This path is gated to Darwin 9/armv6 and is skipped on
+ * iOS 7-9, where the public symbols are used instead. Thumb functions carry
+ * the low bit in the call address. */
 #define TB_CF_PRIVATE_OFFSET 0xcc18
 #define TB_SC_PRIVATE_OFFSET 0x17c28
 

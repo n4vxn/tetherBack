@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build tetherbackd and TetherBack.dylib for iPhone OS 3.1.3 (fat armv6 + armv7).
+# Build tetherbackd and TetherBack.dylib with the iPhoneOS 3.1.3 SDK.
+# Targets 32-bit iOS 3.1-9.3.6 with a fat armv6 + armv7 Mach-O.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

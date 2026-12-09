@@ -33,11 +33,7 @@ On the device, `State:/Network/Global/Proxies` and
 `State:/Network/Service/TetherBack/Proxies` should point to `127.0.0.1:8080`.
 A missing proxy key usually means the host is not connected.
 
-## iOS 9.3.6 and Phoenix
-
-Phoenix is a semi-untethered jailbreak: after a reboot, open Phoenix again to
-re-enable the jailbreak before starting TetherBack. The TetherBack package stays
-installed, but its daemon and tweak need the jailbroken state.
+## iOS 9.3.6 notes
 
 On cellular models (`iPhone 4S`, cellular `iPad 2/3`, cellular `iPad mini 1`),
 turn Cellular Data off while tethering. `configd` can otherwise prefer

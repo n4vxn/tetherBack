@@ -64,8 +64,7 @@ Requirements for untested targets:
 - 32-bit `armv6`, `armv7`, `armv7f`, or `armv7s`
 - OpenSSH installed and listening on port 22
 - MobileSubstrate or a compatible substrate implementation
-- On iOS 9.3.6 cellular models, Phoenix is semi-untethered; re-run it after
-  reboot and turn Cellular Data off while tethering
+- On iOS 9.3.6 cellular models, turn Cellular Data off while tethering
 
 Before claiming support, verify at minimum:
 
