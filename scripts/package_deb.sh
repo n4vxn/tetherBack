@@ -121,5 +121,10 @@ COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
 COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
   -czf "$WORK/data.tar.gz" -C "$ROOT" .
 ( cd "$WORK" && ar rc "$OLDPWD/$DEB" debian-binary control.tar.gz data.tar.gz )
+# Verify the payload is gzip (iOS 3.1.3 dpkg cannot handle xz/zstd).
+COPYFILE_DISABLE=1 tar -tzf "$WORK/data.tar.gz" >/dev/null
+
 echo "built $DEB"
+mkdir -p pkg/installer/assets
+cp "$DEB" pkg/installer/assets/
 ar t "$DEB"
