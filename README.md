@@ -108,6 +108,10 @@ http://tetherback.test/ca.mobileconfig
 - [Troubleshooting](docs/troubleshooting.md)
 - [Development](docs/development.md)
 
+## Screenshot
+
+<img src="docs/tui.png" width="720" alt="TetherBack interactive dashboard">
+
 ## Security
 
 TetherBack performs local TLS interception in `--tls-proxy` mode. Use it only
