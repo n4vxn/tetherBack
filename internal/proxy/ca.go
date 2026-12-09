@@ -53,8 +53,8 @@ func LoadOrCreateCA(dir string) (*CA, error) {
 	ca := &CA{dir: dir, cache: make(map[string]*tls.Certificate)}
 	certPath := filepath.Join(dir, "ca.pem")
 	keyPath := filepath.Join(dir, "ca-key.pem")
-	// Preserve trust across the CableNet -> TetherBack rename when the new
-	// CA directory has not been populated yet.
+	// Preserve trust from the legacy CA directory when the new layout has
+	// not been populated yet.
 	if _, err := os.Stat(certPath); os.IsNotExist(err) {
 		if home, herr := os.UserHomeDir(); herr == nil {
 			legacyCert := filepath.Join(home, ".cablenet", "ca.pem")
