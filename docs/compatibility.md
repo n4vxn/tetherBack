@@ -33,11 +33,11 @@ hardware. Treat them as experimental.
 
 | Family | Architecture | iOS range |
 |---|---|---|
-| iPhone 2G/3G | armv6 | 3.1 – 4.2.1 |
-| iPod touch 1G/2G | armv6 | 3.1 – 4.2.1 |
-| iPhone 3GS/4/4S | armv7 | 3.1 – 6.1.6 (4S typically 5–6) |
-| iPod touch 3G/4G | armv7 | 3.1 – 6.1.6 |
-| iPad 1/2/3 | armv7 | 3.2 – 6.1.6 |
+| iPhone 2G/3G | armv6 | 3.1 - 4.2.1 |
+| iPod touch 1G/2G | armv6 | 3.1 - 4.2.1 |
+| iPhone 3GS/4/4S | armv7 | 3.1 - 6.1.6 (4S typically 5-6) |
+| iPod touch 3G/4G | armv7 | 3.1 - 6.1.6 |
+| iPad 1/2/3 | armv7 | 3.2 - 6.1.6 |
 
 Requirements for untested targets:
 
@@ -61,7 +61,7 @@ Before claiming support, verify at minimum:
 - arm64 / arm64e
 - rootless `/var/jb` layouts
 - armv7s-only devices such as iPhone 5
-- iOS 1.x – 3.0
+- iOS 1.x - 3.0
 
 The installer rejects unsupported versions/architectures before upload. Model
 names may display as `unknown` for newer product IDs; this is cosmetic and does

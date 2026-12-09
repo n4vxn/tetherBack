@@ -2,9 +2,9 @@
 
 TetherBack has two halves:
 
-- **Host (`tetherback`)** — Go binary: USB discovery, stream multiplexing,
+- **Host (`tetherback`)** - Go binary: USB discovery, stream multiplexing,
   HTTP/SOCKS proxying, TLS termination, content transformation, diagnostics.
-- **Device (`tetherbackd`)** — C daemon plus optional MobileSubstrate tweak:
+- **Device (`tetherbackd`)** - C daemon plus optional MobileSubstrate tweak:
   configd state, local proxy listeners, DNS responder, companion actions.
 
 ```text
@@ -91,8 +91,8 @@ the host over the mux. The host runs the actual proxy protocol.
 The host binary embeds the device package. `tetherback install` probes the
 device and tries:
 
-1. **USB SSH** — uploads `/tmp/*.deb`, runs `dpkg -i`, loads the daemon.
-2. **AFC2** — writes the package to
+1. **USB SSH** - uploads `/tmp/*.deb`, runs `dpkg -i`, loads the daemon.
+2. **AFC2** - writes the package to
    `/var/root/Media/Cydia/AutoInstall/`; requires a working lockdownd session.
 
 If neither is available, the installer reports the exact failure. A stock

@@ -1,26 +1,15 @@
 # TetherBack
 
-TetherBack gives a jailbroken legacy iOS device internet access over USB.
+**TetherBack** gives jailbroken legacy iOS devices (iOS 3 to 6) internet access over a USB cable, no Wi-Fi required.
 
-It is a host-side Go proxy plus a small on-device daemon. The host speaks
-usbmuxd directly, terminates modern TLS, decodes modern compression, and
-transcodes modern images so that old WebKit can load current websites. The
-device-side daemon publishes reachability and proxy state through configd and
-bridges local proxy connections over the USB cable.
+Run one command on your computer, plug in your device, and browse or use apps normally, even if the device's Wi-Fi is turned off or broken.
 
 ## What it does
 
-- USB reverse tethering through `usbmuxd` — no Wi-Fi required.
-- HTTP proxy and SOCKS5 proxy on the device.
-- Modern TLS termination on the host (TLS 1.2/1.3 upstream, legacy-compatible
-  TLS on the device side).
-- Brotli and Zstd decoding.
-- WebP/AVIF to JPEG/PNG transcoding and optional image downscaling.
-- Configd-based reachability and proxy state, restored when the host exits.
-- Local ad/tracker blocking.
-- Interactive TUI and scriptable CLI.
-- Guided USB installer: USB SSH first, then AFC2 autoinstall.
-- Read-only diagnostics and a DNS forwarder for legacy clients.
+- **USB reverse tethering**: share your computer's internet over the USB cable with Wi-Fi off.
+- **Modern web support**: handles modern HTTPS and web compatibility on your computer so legacy Safari and apps still work.
+- **Zero-Wi-Fi USB setup**: installs onto the device directly over USB.
+- **Interactive terminal UI and CLI**: plug-and-play dashboard with optional scriptable commands and ad blocking.
 
 ## How it works
 
@@ -55,10 +44,10 @@ or AFC2 on devices where it works).
 
 ### Built for, but not yet hardware-tested
 
-- Jailbroken rootful 32-bit devices on **iOS 3.1 – 6.1.6**, armv6 or armv7,
+- Jailbroken rootful 32-bit devices on **iOS 3.1 - 6.1.6**, armv6 or armv7,
   with OpenSSH (recommended) or AFC2.
 - This includes common armv6 devices (iPhone 2G/3G, iPod touch 1G/2G) and
-  armv7 devices (iPhone 3GS/4/4S, iPod touch 3G/4G, iPad 1–3) where the
+  armv7 devices (iPhone 3GS/4/4S, iPod touch 3G/4G, iPad 1-3) where the
   installed iOS version is compatible.
 - These targets compile as a fat `armv6` + `armv7` Mach-O but have not been
   validated on hardware. Treat them as experimental.
@@ -67,7 +56,7 @@ or AFC2 on devices where it works).
 
 - Stock / non-jailbroken devices.
 - iOS 7 and newer, arm64/arm64e, and rootless (`/var/jb`) devices.
-- iOS 1.x – 3.0 (firmware and SDK minimums).
+- iOS 1.x - 3.0 (firmware and SDK minimums).
 - armv7s-only devices (for example iPhone 5).
 
 See [docs/compatibility.md](docs/compatibility.md) for details.
