@@ -50,7 +50,7 @@ enum {
     T_PING = 0x30, T_PONG = 0x31, T_CONTROL = 0x40,
 };
 
-enum { M_HTTP = 0x01, M_SOCKS = 0x02, M_DEB = 0x03, M_FILE = 0x04 };
+enum { M_HTTP = 0x01, M_SOCKS = 0x02, M_DEB = 0x03, M_FILE = 0x04, M_DNS = 0x05 };
 
 struct listen_arg {
     int fd;
@@ -106,6 +106,7 @@ void restore_system_proxy(void);
 void *usb_session_thread(void *arg);
 int listen_local(int port);
 int listen_dns(int port);
+int tb_install_ca(const char *pem, size_t len);
 void *usb_listen_thread(void *arg);
 void *listen_thread(void *arg);
 void *dns_thread(void *arg);

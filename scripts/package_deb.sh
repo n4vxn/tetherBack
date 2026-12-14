@@ -35,6 +35,9 @@ in Safari (the host proxy serves it) and installing the profile.
 
 The daemon starts at boot. The tweak activates only while the host USB
 tunnel is alive; when unplugged, reachability and proxy settings revert.
+While connected, DNS and raw TCP are forwarded over USB, and the host CA is
+installed into /etc/ssl/certs for terminal curl, apt, and git. Uninstall
+removes the CA and its bundle entries.
 
 Uninstall:  dpkg -r com.n4vxn.tetherback
 EOF
@@ -110,6 +113,11 @@ cat > "$WORK/postrm" <<'EOF'
 rm -f /etc/apt/apt.conf.d/99tetherback
 rm -rf /var/mobile/Media/TetherBack
 rm -f /etc/ssl/certs/tetherback-ca.crt
+for f in /etc/ssl/certs/ca-certificates.crt /usr/lib/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem /usr/local/etc/openssl/cert.pem; do
+  [ -f "$f" ] || continue
+  awk '/^# TetherBack CA begin$/{skip=1;next} /^# TetherBack CA end$/{skip=0;next} !skip{print}' "$f" > "$f.tetherback.tmp" 2>/dev/null && mv "$f.tetherback.tmp" "$f"
+  [ -s "$f" ] || rm -f "$f"
+done
 killall SpringBoard >/dev/null 2>&1 || true
 exit 0
 EOF

@@ -475,6 +475,20 @@ static void action_write(const char *kind, const char *value) {
     rename(tmp, g_action_path);
 }
 
+struct ca_job {
+    uint8_t *pem;
+    size_t len;
+};
+
+static void *ca_job_thread(void *arg) {
+    struct ca_job *j = (struct ca_job *)arg;
+    int rc = tb_install_ca((const char *)j->pem, j->len);
+    logmsg("CA install %s (%zu bytes)", rc == 0 ? "ok" : "failed", j->len);
+    free(j->pem);
+    free(j);
+    return NULL;
+}
+
 static void handle_control(const uint8_t *payload, uint32_t len) {
     if (!payload || len == 0) return;
     char *msg = (char *)malloc(len + 1);
@@ -505,6 +519,29 @@ static void handle_control(const uint8_t *payload, uint32_t len) {
         send_frame(g_usb_fd, T_CONTROL, 0, status, (uint32_t)strlen(status));
     } else if (strcmp(cmd, "ping") == 0) {
         send_frame(g_usb_fd, T_CONTROL, 0, "pong\t", 5);
+    } else if (strcmp(cmd, "install-ca") == 0) {
+        uint8_t *pem = NULL;
+        size_t plen = 0;
+        if (base64_decode(arg, &pem, &plen) == 0) {
+            struct ca_job *job = (struct ca_job *)malloc(sizeof(*job));
+            if (job) {
+                job->pem = pem;
+                job->len = plen;
+                pthread_t t;
+                if (pthread_create(&t, NULL, ca_job_thread, job) == 0) {
+                    pthread_detach(t);
+                } else {
+                    free(pem);
+                    free(job);
+                    logmsg("CA install: no thread");
+                }
+            } else {
+                free(pem);
+                logmsg("CA install: no memory");
+            }
+        } else {
+            logmsg("CA install: bad base64");
+        }
     } else {
         logmsg("unknown control command: %s", cmd);
     }

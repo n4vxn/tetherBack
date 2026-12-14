@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -11,6 +13,7 @@ import (
 	"tetherback/internal/history"
 	"tetherback/internal/mux"
 	"tetherback/internal/proxy"
+	"tetherback/pkg/dnsproxy"
 	"tetherback/pkg/usbmux"
 
 	"strings"
@@ -66,10 +69,21 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		fmt.Println("  http://tetherback.test/ca.mobileconfig")
 	}
 	p := proxy.New(c.proxyOptions(tlsProxy, rewrite, maxImage), ca)
+	var dnsBlock map[string]struct{}
 	if adblockOn {
-		p.SetBlocklist(adblock.Domains())
+		dnsBlock = adblock.Domains()
+		p.SetBlocklist(dnsBlock)
 		p.SetBlocking(true)
 	}
+	dnsSrv := dnsproxy.New(dnsproxy.Options{
+		Upstream: "1.1.1.1:53",
+		Block:    dnsBlock,
+		Logf: func(format string, args ...any) {
+			if c.verbose {
+				lg.Printf(format, args...)
+			}
+		},
+	})
 	if settings != nil {
 		if err := settings.Update(func(c *config.Config) {
 			c.TLSProxy = tlsProxy
@@ -144,6 +158,8 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 					lg.Printf("stream %d: SOCKS5", st.ID())
 				}
 				p.HandleSOCKS(st)
+			case mux.ModeDNS:
+				handleDNSStream(dnsSrv, st)
 			default:
 				if c.verbose {
 					lg.Printf("stream %d: unsupported mode %d", st.ID(), st.Mode())
@@ -172,6 +188,11 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 				return nil
 			}
 			continue
+		}
+		if ca != nil {
+			if pem := ca.RootPEM(); len(pem) > 0 {
+				_ = sess.SendControl([]byte("install-ca\t" + base64.StdEncoding.EncodeToString(pem)))
+			}
 		}
 		if settings != nil && dev.UDID != "" {
 			if err := settings.NoteDevice(dev.UDID, dev.Model()); err != nil {
@@ -202,6 +223,17 @@ func cmdRun(cmd *cobra.Command, args []string) error {
 		if !sleepCtx(ctx, time.Second) {
 			return nil
 		}
+	}
+}
+
+func handleDNSStream(srv *dnsproxy.Server, st *mux.Stream) {
+	defer st.Close()
+	query, err := io.ReadAll(io.LimitReader(st, 4096))
+	if err != nil || len(query) < 12 {
+		return
+	}
+	if resp := srv.Exchange(query); len(resp) > 0 {
+		_, _ = st.Write(resp)
 	}
 }
 

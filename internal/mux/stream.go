@@ -50,7 +50,20 @@ func (st *Stream) Read(p []byte) (int, error) {
 			st.mu.Unlock()
 			continue
 		case <-st.done:
-			return 0, io.EOF
+			// A remote T_CLOSE can arrive in the same read-loop pass as the
+			// final DATA frame. Deliver anything already queued before EOF.
+			select {
+			case b := <-st.inCh:
+				if b == nil {
+					return 0, io.EOF
+				}
+				st.mu.Lock()
+				st.buf = b
+				st.mu.Unlock()
+				continue
+			default:
+				return 0, io.EOF
+			}
 		}
 	}
 }

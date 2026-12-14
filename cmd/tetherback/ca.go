@@ -23,6 +23,6 @@ func cmdCA(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  %s\n", paths[name])
 	}
 	fmt.Println("\nOn the device, open tetherback.mobileconfig in Safari and install the profile.")
-	fmt.Println("For apt/Cydia HTTPS, copy tetherback-ca.crt to /etc/ssl/certs/ (the deb adds it to the bundle).")
+	fmt.Println("While tetherbackd is connected, the daemon installs this CA into /etc/ssl/certs so terminal curl, apt, and git trust HTTPS. Uninstall removes it.")
 	return nil
 }

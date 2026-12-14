@@ -4,13 +4,16 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
 	"tetherback/internal/history"
 	"tetherback/internal/mux"
 	"tetherback/internal/proxy"
+	"tetherback/pkg/dnsproxy"
 	"tetherback/pkg/usbmux"
 )
 
@@ -43,6 +46,7 @@ type App struct {
 	opts  Options
 	mux   *usbmux.Client
 	proxy *proxy.Proxy
+	dns   *dnsproxy.Server
 
 	mu        sync.Mutex
 	device    usbmux.Device
@@ -73,7 +77,16 @@ func New(opts Options) *App {
 	if muxClient == nil {
 		muxClient = usbmux.New()
 	}
-	return &App{opts: opts, mux: muxClient, proxy: p}
+	block := opts.Blocklist
+	if !opts.Blocking {
+		block = nil
+	}
+	dns := dnsproxy.New(dnsproxy.Options{
+		Upstream: "1.1.1.1:53",
+		Block:    block,
+		Logf:     opts.Logf,
+	})
+	return &App{opts: opts, mux: muxClient, proxy: p, dns: dns}
 }
 
 func (a *App) Proxy() *proxy.Proxy { return a.proxy }
@@ -143,6 +156,8 @@ func (a *App) Run(ctx context.Context) error {
 				a.proxy.HandleHTTP(st)
 			case mux.ModeSOCKS5:
 				a.proxy.HandleSOCKS(st)
+			case mux.ModeDNS:
+				a.handleDNS(st)
 			default:
 				_ = st.Close()
 			}
@@ -161,6 +176,11 @@ func (a *App) Run(ctx context.Context) error {
 				return nil
 			case <-time.After(2 * time.Second):
 				continue
+			}
+		}
+		if a.opts.CA != nil {
+			if pem := a.opts.CA.RootPEM(); len(pem) > 0 {
+				_ = sess.SendControl([]byte("install-ca	" + base64.StdEncoding.EncodeToString(pem)))
 			}
 		}
 		started := time.Now()
@@ -194,6 +214,20 @@ func (a *App) Run(ctx context.Context) error {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// handleDNS answers one DNS query forwarded by the device daemon.
+func (a *App) handleDNS(st *mux.Stream) {
+	defer st.Close()
+	query, err := io.ReadAll(io.LimitReader(st, 4096))
+	if err != nil || len(query) < 12 {
+		return
+	}
+	resp := a.dns.Exchange(query)
+	if len(resp) == 0 {
+		return
+	}
+	_, _ = st.Write(resp)
 }
 
 func (a *App) clear() {

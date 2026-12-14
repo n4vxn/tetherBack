@@ -8,7 +8,25 @@ Run one command on your computer, plug in your device, and browse or use apps no
 
 - **USB reverse tethering**: share your computer's internet over the USB cable with Wi-Fi off.
 - **Modern web support**: handles modern HTTPS and web compatibility on your computer so legacy Safari and apps still work.
+- **Raw TCP and real DNS**: Mail, SSH, git, curl, IRC, and games that open their own sockets are routed through the host too, with real DNS answers instead of a local placeholder.
+- **Terminal TLS trust**: while the tunnel is active, the host CA is installed into the device trust store so curl, apt, and git verify HTTPS.
 - **Zero-Wi-Fi USB setup**: installs onto the device directly over USB.
+
+## Raw TCP, DNS, and terminal HTTPS
+
+The tweak routes raw IPv4 TCP connections through the device's local SOCKS5
+port, which the host relays (and TLS-terminates for legacy clients). DNS is
+forwarded over USB to the host resolver, so applications get real A, MX, TXT,
+and SRV answers.
+
+While connected, `tetherbackd` installs the host CA into `/etc/ssl/certs` and
+appends it to the system bundle. Uninstalling the package removes it again.
+STARTTLS upgrades that begin in plaintext (for example IMAP on port 143) still
+go end-to-end and may fail against modern servers; IMAPS/SMTPS work.
+
+> **Security note:** the installed root CA is a local interception CA. It exists
+> only so legacy clients can reach modern TLS through the tunnel. Remove it by
+> uninstalling TetherBack; do not export or reuse this CA outside the device.
 
 ## How it works
 
@@ -109,6 +127,25 @@ Scriptable equivalents:
 ./build/tetherback dns --adblock
 ```
 
+### Requirements
+
+- A jailbroken, rootful 32-bit iOS 3.1-9.3.6 device with OpenSSH on port 22.
+- Go 1.24 or newer to build the host binary.
+- macOS, Linux (`usbmuxd`), or Windows (iTunes/Apple Devices, experimental).
+
+### Uninstall
+
+Over USB SSH (forward the device port with `iproxy` when Wi-Fi is off):
+
+```sh
+iproxy 2222 22
+ssh -p 2222 root@127.0.0.1 "dpkg -r com.n4vxn.tetherback"
+```
+
+The package stops the daemon, restores the original proxy and reachability
+state, removes the TetherBack CA from `/etc/ssl/certs`, and strips its entries
+from the system certificate bundle.
+
 ### Rebuild the device package (optional)
 
 Only needed if you change the daemon or tweak. Requires macOS with the
@@ -122,6 +159,16 @@ go build -o build/tetherback ./cmd/tetherback
 
 `package_deb.sh` refreshes the package embedded in `pkg/installer/assets/`, so
 build the host binary after it.
+
+## Project layout
+
+```text
+cmd/tetherback/   host CLI and interactive dashboard
+internal/         proxy, mux, config, history, host logs, reports
+pkg/              usbmux client, installer, DNS forwarder
+device/           daemon, MobileSubstrate tweak, packaging metadata
+scripts/          device build and .deb packaging
+```
 
 ## Documentation
 

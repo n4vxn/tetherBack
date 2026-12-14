@@ -81,6 +81,10 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
+// Exchange answers one raw DNS query using the same blocklist, AAAA
+// suppression, and cache as the UDP server. It is used by the USB tunnel.
+func (s *Server) Exchange(query []byte) []byte { return s.handle(query) }
+
 func (s *Server) handle(query []byte) []byte {
 	var p dnsmessage.Parser
 	h, err := p.Start(query)

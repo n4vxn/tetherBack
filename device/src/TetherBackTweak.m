@@ -17,6 +17,13 @@
 #include <dlfcn.h>
 #include <notify.h>
 #include <mach-o/dyld.h>
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <objc/runtime.h>
 #include <pthread.h>
 #include <string.h>
@@ -31,6 +38,7 @@ typedef void (*MSHookFunction_t)(void *symbol, void *replace, void **result);
 static MSHookFunction_t g_MSHookFunction = NULL;
 static Boolean g_enabled = true;
 static int g_proxyPort = 8080;
+static int g_socksPort = 1080;
 static const char *kStateDir = "/var/mobile/Media/TetherBack";
 static char g_activePath[512];
 static char g_actionPath[512];
@@ -108,6 +116,15 @@ static void tb_read_prefs(void) {
             int p = 0;
             CFNumberGetValue(v, kCFNumberIntType, &p);
             if (p > 0 && p < 65536) g_proxyPort = p;
+        }
+        CFRelease(v);
+    }
+    v = CFPreferencesCopyAppValue(CFSTR("SOCKSPort"), app);
+    if (v) {
+        if (CFGetTypeID(v) == CFNumberGetTypeID()) {
+            int p = 0;
+            CFNumberGetValue(v, kCFNumberIntType, &p);
+            if (p > 0 && p < 65536) g_socksPort = p;
         }
         CFRelease(v);
     }
@@ -228,6 +245,268 @@ static CFDictionaryRef tb_proxy_settings(void) {
 /* ------------------------------------------------------------------ */
 /* Hooks                                                               */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* Raw TCP routing through the local SOCKS5 proxy                       */
+/* ------------------------------------------------------------------ */
+
+typedef int (*connect_t)(int, const struct sockaddr *, socklen_t);
+typedef int (*getaddrinfo_t)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+static connect_t orig_connect = NULL;
+static getaddrinfo_t orig_getaddrinfo = NULL;
+
+/* Recent getaddrinfo name -> address mappings. Legacy TLS clients often omit
+ * SNI, so the SOCKS request carries the hostname when we know it. */
+#define TB_MAP_MAX 256
+#define TB_MAP_TTL 300
+
+struct tb_map_entry {
+    uint32_t ip;      /* network byte order */
+    uint16_t port;    /* host byte order */
+    time_t when;
+    char host[128];
+};
+
+static struct tb_map_entry g_map[TB_MAP_MAX];
+static unsigned g_map_next = 0;
+static pthread_mutex_t g_map_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int tb_numeric_host(const char *host) {
+    struct in_addr a;
+    return host && inet_aton(host, &a) != 0;
+}
+
+static void tb_map_add(const char *host, const struct sockaddr_in *sin) {
+    if (!host || !*host || tb_numeric_host(host)) return;
+    pthread_mutex_lock(&g_map_lock);
+    struct tb_map_entry *e = &g_map[g_map_next++ % TB_MAP_MAX];
+    memset(e, 0, sizeof(*e));
+    e->ip = sin->sin_addr.s_addr;
+    e->port = ntohs(sin->sin_port);
+    e->when = time(NULL);
+    strncpy(e->host, host, sizeof(e->host) - 1);
+    pthread_mutex_unlock(&g_map_lock);
+}
+
+static int tb_map_lookup(uint32_t ip, uint16_t port, char *out, size_t cap) {
+    int found = 0;
+    time_t newest = 0;
+    pthread_mutex_lock(&g_map_lock);
+    for (int i = 0; i < TB_MAP_MAX; i++) {
+        struct tb_map_entry *e = &g_map[i];
+        if (e->ip != ip || !e->host[0]) continue;
+        if (e->port != 0 && port != 0 && e->port != port) continue;
+        if (time(NULL) - e->when > TB_MAP_TTL) continue;
+        if (e->when >= newest) {
+            newest = e->when;
+            strncpy(out, e->host, cap - 1);
+            out[cap - 1] = 0;
+            found = 1;
+        }
+    }
+    pthread_mutex_unlock(&g_map_lock);
+    return found;
+}
+
+static int hook_getaddrinfo(const char *node, const char *service,
+                            const struct addrinfo *hints, struct addrinfo **res) {
+    if (!orig_getaddrinfo) return EAI_FAIL;
+    int rc = orig_getaddrinfo(node, service, hints, res);
+    if (rc == 0 && res) {
+        for (struct addrinfo *ai = *res; ai; ai = ai->ai_next) {
+            if (ai->ai_family == AF_INET && ai->ai_addr) {
+                tb_map_add(node, (const struct sockaddr_in *)ai->ai_addr);
+            }
+        }
+    }
+    return rc;
+}
+
+static int tb_send_full(int fd, const void *buf, size_t len) {
+    const uint8_t *p = (const uint8_t *)buf;
+    while (len > 0) {
+        ssize_t n = send(fd, p, len, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        p += (size_t)n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+static int tb_recv_full(int fd, void *buf, size_t len) {
+    uint8_t *p = (uint8_t *)buf;
+    while (len > 0) {
+        ssize_t n = recv(fd, p, len, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        p += (size_t)n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+/* Perform a SOCKS5 CONNECT on an already-connected fd. The caller has
+ * connected to the local proxy; this only exchanges the greeting and the
+ * target address. */
+static int tb_socks_handshake(int fd, const struct sockaddr_in *dst, const char *host) {
+    uint8_t greet[3] = {5, 1, 0};
+    uint8_t reply[4];
+    if (tb_send_full(fd, greet, sizeof(greet)) != 0) return -1;
+    if (tb_recv_full(fd, reply, 2) != 0) return -1;
+    if (reply[0] != 5 || reply[1] != 0) return -1;
+
+    uint8_t req[3 + 1 + 1 + 255 + 2];
+    size_t rlen = 0;
+    req[rlen++] = 5;
+    req[rlen++] = 1;
+    req[rlen++] = 0;
+    size_t hostLen = host ? strlen(host) : 0;
+    if (hostLen > 0 && hostLen <= 255) {
+        req[rlen++] = 3;
+        req[rlen++] = (uint8_t)hostLen;
+        memcpy(req + rlen, host, hostLen);
+        rlen += hostLen;
+    } else {
+        req[rlen++] = 1;
+        memcpy(req + rlen, &dst->sin_addr.s_addr, 4);
+        rlen += 4;
+    }
+    memcpy(req + rlen, &dst->sin_port, 2);
+    rlen += 2;
+    if (tb_send_full(fd, req, rlen) != 0) return -1;
+    if (tb_recv_full(fd, reply, 4) != 0) return -1;
+    if (reply[0] != 5 || reply[1] != 0) return -1;
+
+    size_t bound = 0;
+    if (reply[3] == 1) bound = 4 + 2;
+    else if (reply[3] == 4) bound = 16 + 2;
+    else if (reply[3] == 3) {
+        uint8_t len = 0;
+        if (tb_recv_full(fd, &len, 1) != 0) return -1;
+        bound = (size_t)len + 2;
+    } else {
+        return -1;
+    }
+    uint8_t skip[256];
+    while (bound > 0) {
+        size_t chunk = bound < sizeof(skip) ? bound : sizeof(skip);
+        if (tb_recv_full(fd, skip, chunk) != 0) return -1;
+        bound -= chunk;
+    }
+    return 0;
+}
+
+static int tb_connect_via_socks(int fd, const struct sockaddr_in *dst, const char *host) {
+    struct sockaddr_in proxy;
+    memset(&proxy, 0, sizeof(proxy));
+    proxy.sin_family = AF_INET;
+    proxy.sin_port = htons((uint16_t)g_socksPort);
+    proxy.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (!orig_connect) return -1;
+    if (orig_connect(fd, (const struct sockaddr *)&proxy, sizeof(proxy)) != 0) return -1;
+    return tb_socks_handshake(fd, dst, host);
+}
+
+/* Only redirect ordinary remote IPv4 TCP sockets. Loopback, link-local,
+ * multicast, and UDP must keep their native semantics. */
+static int tb_should_redirect(const struct sockaddr *addr, int fd) {
+    if (!addr || addr->sa_family != AF_INET) return 0;
+    const struct sockaddr_in *sin = (const struct sockaddr_in *)addr;
+    uint32_t ip = ntohl(sin->sin_addr.s_addr);
+    if ((ip >> 24) == 127) return 0;          /* loopback */
+    if ((ip >> 24) == 0) return 0;            /* this network / INADDR_ANY */
+    if ((ip & 0xffff0000) == 0xa9fe0000) return 0; /* link-local */
+    if ((ip & 0xff000000) == 0x0a000000) return 0; /* 10/8 */
+    if ((ip & 0xfff00000) == 0xac100000) return 0; /* 172.16/12 */
+    if ((ip & 0xffff0000) == 0xc0a80000) return 0; /* 192.168/16 */
+    if ((ip >> 28) >= 0xe) return 0;          /* multicast / reserved */
+    int type = 0;
+    socklen_t len = sizeof(type);
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) != 0) return 0;
+    return type == SOCK_STREAM;
+}
+
+static void tb_set_timeout(int fd, int opt, const struct timeval *tv) {
+    setsockopt(fd, SOL_SOCKET, opt, tv, sizeof(*tv));
+}
+
+static int hook_connect(int fd, const struct sockaddr *addr, socklen_t len) {
+    if (!tb_active() || !orig_connect || !tb_should_redirect(addr, fd)) {
+        return orig_connect ? orig_connect(fd, addr, len) : -1;
+    }
+
+    int flags = fcntl(fd, F_GETFL, 0);
+    int nonblock = (flags >= 0 && (flags & O_NONBLOCK)) ? 1 : 0;
+    if (nonblock) fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+
+    struct timeval oldRecv, oldSend, tv;
+    socklen_t olen = sizeof(oldRecv), slen = sizeof(oldSend);
+    int haveRecv = getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &oldRecv, &olen) == 0;
+    int haveSend = getsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &oldSend, &slen) == 0;
+    tv.tv_sec = 30;
+    tv.tv_usec = 0;
+    tb_set_timeout(fd, SO_RCVTIMEO, &tv);
+    tb_set_timeout(fd, SO_SNDTIMEO, &tv);
+    /* Our handshake must not raise SIGPIPE if the daemon disappears. */
+    int one = 1, oldNoPipe = 0;
+    socklen_t nplen = sizeof(oldNoPipe);
+    int haveNoPipe = getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &oldNoPipe, &nplen) == 0;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+
+    const struct sockaddr_in *dst = (const struct sockaddr_in *)addr;
+    char host[128];
+    int haveHost = tb_map_lookup(dst->sin_addr.s_addr, ntohs(dst->sin_port), host, sizeof(host));
+    int rc = tb_connect_via_socks(fd, dst, haveHost ? host : NULL);
+
+    if (haveRecv) tb_set_timeout(fd, SO_RCVTIMEO, &oldRecv);
+    if (haveSend) tb_set_timeout(fd, SO_SNDTIMEO, &oldSend);
+    if (haveNoPipe) setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &oldNoPipe, sizeof(oldNoPipe));
+    if (nonblock) fcntl(fd, F_SETFL, flags);
+
+    if (rc == 0) return 0;
+    /* The socket may still be attached to the proxy. Tear it down rather than
+     * pretending it reached the real destination. */
+    shutdown(fd, SHUT_RDWR);
+    errno = ECONNREFUSED;
+    return -1;
+}
+
+static const char *tb_exec_basename(void) {
+    static char path[1024];
+    static int done = 0;
+    if (!done) {
+        uint32_t size = sizeof(path);
+        done = 1;
+        if (_NSGetExecutablePath(path, &size) != 0) path[0] = 0;
+    }
+    const char *base = strrchr(path, '/');
+    return base ? base + 1 : path;
+}
+
+/* Injecting into every process is required to cover Mail, SSH, games, and
+ * App Store helpers. Skip the few daemons where a connect hook is unsafe. */
+static int tb_skip_process(void) {
+    static const char *deny[] = {
+        "launchd", "tetherbackd", "configd", "lockdownd", "usbmuxd",
+        "notifyd", "syslogd", "watchdogd", "powerd", "securityd",
+        "sandboxd", "mDNSResponder", "apsd", "CommCenter", "mediaserverd",
+        "backboardd", "distnoted", "cfprefsd", NULL
+    };
+    const char *base = tb_exec_basename();
+    if (!base || !*base) return 0;
+    for (int i = 0; deny[i]; i++) {
+        if (strcmp(base, deny[i]) == 0) return 1;
+    }
+    return 0;
+}
+
 
 static Boolean (*orig_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabilityFlags *);
 static Boolean (*orig_private_reach_flags)(SCNetworkReachabilityRef, SCNetworkReachabilityFlags *);
@@ -648,6 +927,18 @@ static void tb_install_hooks(void) {
     } else {
         tblog(@"CFNetworkCopyProxiesForURL not found");
     }
+    void *connectSym = dlsym(RTLD_DEFAULT, "connect");
+    if (connectSym) {
+        g_MSHookFunction(connectSym, (void *)hook_connect, (void **)&orig_connect);
+    } else {
+        tblog(@"connect not found");
+    }
+    void *gaiSym = dlsym(RTLD_DEFAULT, "getaddrinfo");
+    if (gaiSym) {
+        g_MSHookFunction(gaiSym, (void *)hook_getaddrinfo, (void **)&orig_getaddrinfo);
+    } else {
+        tblog(@"getaddrinfo not found");
+    }
     tb_wifi_hooks();
     tblog(@"hooks installed");
 }
@@ -677,6 +968,11 @@ static void TetherBackInit(void) {
     }
 
     tb_read_prefs();
+    if (tb_skip_process()) {
+        /* Never hook the daemon or core system daemons. */
+        [pool drain];
+        return;
+    }
     NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
     if ([bundle isEqualToString:@"com.apple.springboard"]) {
         [[[TetherBackActions alloc] init] autorelease];

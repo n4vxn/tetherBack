@@ -1,6 +1,7 @@
 package dnsproxy
 
 import (
+	"net"
 	"testing"
 	"time"
 
@@ -86,5 +87,69 @@ func TestBlockedParentDomain(t *testing.T) {
 	}
 	if _, err := p.AnswerHeader(); err == nil {
 		t.Fatal("parent-domain block returned an answer")
+	}
+}
+
+func TestExchangeForwardsA(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go func() {
+		buf := make([]byte, 512)
+		n, from, err := pc.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		var p dnsmessage.Parser
+		h, err := p.Start(buf[:n])
+		if err != nil {
+			return
+		}
+		q, err := p.Question()
+		if err != nil {
+			return
+		}
+		b := dnsmessage.NewBuilder(nil, dnsmessage.Header{
+			ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true,
+		})
+		_ = b.StartQuestions()
+		_ = b.Question(q)
+		_ = b.StartAnswers()
+		_ = b.AResource(dnsmessage.ResourceHeader{
+			Name: q.Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60,
+		}, dnsmessage.AResource{A: [4]byte{93, 184, 216, 34}})
+		msg, err := b.Finish()
+		if err == nil {
+			_, _ = pc.WriteTo(msg, from)
+		}
+	}()
+
+	s := New(Options{Upstream: pc.LocalAddr().String()})
+	resp := s.Exchange(query(dnsmessage.TypeA, "example.com"))
+	if resp == nil {
+		t.Fatal("no response")
+	}
+	var p dnsmessage.Parser
+	if _, err := p.Start(resp); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SkipAllQuestions(); err != nil {
+		t.Fatal(err)
+	}
+	hdr, err := p.AnswerHeader()
+	if err != nil {
+		t.Fatalf("missing answer: %v", err)
+	}
+	if hdr.Type != dnsmessage.TypeA {
+		t.Fatalf("answer type = %v", hdr.Type)
+	}
+	a, err := p.AResource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.A != [4]byte{93, 184, 216, 34} {
+		t.Fatalf("answer = %v", a.A)
 	}
 }

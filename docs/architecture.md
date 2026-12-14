@@ -81,6 +81,23 @@ The original values are snapshotted before modification. They are restored on:
 A watchdog re-asserts the keys if configd rewrites them while the host is
 connected.
 
+## Raw TCP, DNS, and CA trust
+
+`TetherBack.dylib` hooks `connect()` and `getaddrinfo()` in every process except
+a small daemon denylist. Non-loopback, non-private, non-UDP IPv4 connections
+are redirected to the device's local SOCKS5 listener (`:1080`). The SOCKS
+request carries the hostname when the hook saw a matching `getaddrinfo`, or the
+IP otherwise. The host relays plain protocols and terminates/re-encrypts TLS,
+so legacy clients get modern TLS and a certificate from the local CA.
+
+The device DNS listener (`:53`) forwards each query over a `ModeDNS` mux stream
+to the host `dnsproxy` instead of synthesizing `127.0.0.1`. The old synthetic
+reply remains as a fallback when no host is connected.
+
+On every tunnel session the host sends the CA over a CONTROL frame. The daemon
+writes `/etc/ssl/certs/tetherback-ca.crt`, rebuilds marked blocks in the system
+bundle, and `postrm` removes them on uninstall.
+
 ## Proxying
 
 `tetherbackd` accepts local HTTP and SOCKS5 connections and opens a stream to

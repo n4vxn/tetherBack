@@ -42,6 +42,7 @@ const (
 	ModeSOCKS5    byte = 0x02 // local SOCKS5 proxy
 	ModeDeb       byte = 0x03 // host -> device .deb install job
 	ModeFile      byte = 0x04 // host -> device file push
+	ModeDNS       byte = 0x05 // device -> host DNS query
 )
 
 // Magic identifies protocol version 1.

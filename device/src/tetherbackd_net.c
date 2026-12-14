@@ -1,24 +1,85 @@
 #include "tetherbackd.h"
 
-static void dns_handle_packet(int fd) {
-    uint8_t q[1500];
-    struct sockaddr_in from;
-    socklen_t flen = sizeof(from);
-    ssize_t n = recvfrom(fd, q, sizeof(q), 0, (struct sockaddr *)&from, &flen);
+/* Open a DNS stream to the host and return its answer. Returns -1 when the
+ * host is absent or does not answer, so the caller can fall back to the old
+ * synthetic 127.0.0.1 reply. */
+static int dns_forward(const uint8_t *q, size_t qlen, uint8_t *out, size_t cap) {
+    int usb = -1;
+    pthread_mutex_lock(&g_usb_lock);
+    usb = g_usb_fd;
+    pthread_mutex_unlock(&g_usb_lock);
+    if (usb < 0 || qlen == 0 || qlen > 4096) return -1;
+
+    uint32_t id;
+    pthread_mutex_lock(&g_streams_lock);
+    id = g_next_stream;
+    g_next_stream += 2;
+    pthread_mutex_unlock(&g_streams_lock);
+
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) return -1;
+    struct stream *st = stream_new(id, sv[0], M_DNS, "", 0);
+    if (!st) {
+        close(sv[0]);
+        close(sv[1]);
+        return -1;
+    }
+
+    uint8_t mode = M_DNS;
+    int ok = 0;
+    if (send_frame(usb, T_OPEN, id, &mode, 1) == 0 &&
+        stream_wait_open(st, 8) &&
+        send_frame(usb, T_DATA, id, q, (uint32_t)qlen) == 0 &&
+        send_frame(usb, T_FIN, id, NULL, 0) == 0) {
+        ok = 1;
+    }
+
+    int got = -1;
+    if (ok) {
+        set_timeouts(sv[1], 4, 4);
+        size_t off = 0;
+        while (off < cap) {
+            ssize_t n = recv(sv[1], out + off, cap - off, 0);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (n == 0) break;
+            off += (size_t)n;
+        }
+        if (off >= 12) got = (int)off;
+    }
+
+    send_frame(usb, T_CLOSE, id, NULL, 0);
+    stream_close_fd(st);
+    stream_unref(st);
+    close(sv[1]);
+    return got;
+}
+
+static void dns_answer(int fd, const uint8_t *q, size_t n,
+                       const struct sockaddr_in *from, socklen_t flen) {
     if (n < 12) return;
     size_t off = 12;
-    while (off < (size_t)n) {
+    while (off < n) {
         uint8_t l = q[off];
         if (l == 0) { off++; break; }
         if ((l & 0xc0) != 0) return;
         off += (size_t)l + 1;
-        if (off > (size_t)n) return;
+        if (off > n) return;
     }
-    if (off + 4 > (size_t)n) return;
+    if (off + 4 > n) return;
     uint16_t qtype = (uint16_t)((q[off] << 8) | q[off + 1]);
     uint16_t qclass = (uint16_t)((q[off + 2] << 8) | q[off + 3]);
-    size_t qlen = off + 4 - 12;
 
+    uint8_t fwd[4096];
+    int got = dns_forward(q, n, fwd, sizeof(fwd));
+    if (got > 0) {
+        sendto(fd, fwd, (size_t)got, 0, (const struct sockaddr *)from, flen);
+        return;
+    }
+
+    size_t qlen = off + 4 - 12;
     uint8_t resp[1600];
     memset(resp, 0, sizeof(resp));
     memcpy(resp, q, 12);
@@ -47,7 +108,51 @@ static void dns_handle_packet(int fd) {
         resp[rlen++] = 0;
         resp[rlen++] = 1;
     }
-    sendto(fd, resp, rlen, 0, (struct sockaddr *)&from, flen);
+    sendto(fd, resp, rlen, 0, (const struct sockaddr *)from, flen);
+}
+
+struct dns_job {
+    int fd;
+    uint8_t q[1500];
+    size_t n;
+    struct sockaddr_in from;
+    socklen_t flen;
+};
+
+static int g_dns_jobs = 0;
+
+static void *dns_job_thread(void *arg) {
+    struct dns_job *j = (struct dns_job *)arg;
+    dns_answer(j->fd, j->q, j->n, &j->from, j->flen);
+    free(j);
+    __sync_sub_and_fetch(&g_dns_jobs, 1);
+    return NULL;
+}
+
+static void dns_handle_packet(int fd) {
+    struct dns_job *j = (struct dns_job *)malloc(sizeof(*j));
+    if (!j) return;
+    j->fd = fd;
+    j->flen = sizeof(j->from);
+    ssize_t n = recvfrom(fd, j->q, sizeof(j->q), 0,
+                         (struct sockaddr *)&j->from, &j->flen);
+    if (n < 12) {
+        free(j);
+        return;
+    }
+    j->n = (size_t)n;
+    if (__sync_add_and_fetch(&g_dns_jobs, 1) > 64) {
+        __sync_sub_and_fetch(&g_dns_jobs, 1);
+        free(j);
+        return;
+    }
+    pthread_t t;
+    if (pthread_create(&t, NULL, dns_job_thread, j) == 0) {
+        pthread_detach(t);
+    } else {
+        __sync_sub_and_fetch(&g_dns_jobs, 1);
+        free(j);
+    }
 }
 
 void *dns_thread(void *arg) {
@@ -93,6 +198,165 @@ int listen_local(int port) {
         return -1;
     }
     return fd;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Root CA installation for terminal TLS (curl, apt, git)              */
+/* ------------------------------------------------------------------ */
+
+#define TB_CA_MARK_BEGIN "# TetherBack CA begin"
+#define TB_CA_MARK_END   "# TetherBack CA end"
+#define TB_CA_MAX (4u << 20)
+
+static const char *tb_ca_bundles[] = {
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/usr/lib/ssl/certs/ca-certificates.crt",
+    "/etc/ssl/cert.pem",
+    "/usr/local/etc/openssl/cert.pem",
+    NULL
+};
+
+static int tb_contains(const char *hay, size_t n, const char *needle) {
+    size_t nl = strlen(needle);
+    if (nl == 0 || n < nl) return 0;
+    for (size_t i = 0; i + nl <= n; i++) {
+        if (memcmp(hay + i, needle, nl) == 0) return 1;
+    }
+    return 0;
+}
+
+static int tb_write_atomic(const char *path, const char *data, size_t len) {
+    char tmp[PATH_MAX];
+    if (snprintf(tmp, sizeof(tmp), "%s.tetherback.tmp", path) >= (int)sizeof(tmp)) return -1;
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return -1;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, data + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            unlink(tmp);
+            return -1;
+        }
+        off += (size_t)n;
+    }
+    fsync(fd);
+    close(fd);
+    if (rename(tmp, path) != 0) {
+        unlink(tmp);
+        return -1;
+    }
+    return 0;
+}
+
+static char *tb_read_file(const char *path, size_t *outLen) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return NULL;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size < 0 || (size_t)st.st_size > TB_CA_MAX) {
+        close(fd);
+        return NULL;
+    }
+    size_t len = (size_t)st.st_size;
+    char *buf = (char *)malloc(len + 1);
+    if (!buf) {
+        close(fd);
+        return NULL;
+    }
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = read(fd, buf + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            free(buf);
+            close(fd);
+            return NULL;
+        }
+        if (n == 0) break;
+        off += (size_t)n;
+    }
+    close(fd);
+    buf[off] = 0;
+    *outLen = off;
+    return buf;
+}
+
+/* Remove previously installed marker blocks so a rotated CA does not leave
+ * stale roots behind. */
+static size_t tb_strip_ca_block(const char *in, size_t n, char *out, size_t cap) {
+    size_t o = 0;
+    const char *p = in, *end = in + n;
+    int skip = 0;
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        size_t ll = nl ? (size_t)(nl - p + 1) : (size_t)(end - p);
+        if (ll >= strlen(TB_CA_MARK_BEGIN) && strncmp(p, TB_CA_MARK_BEGIN, strlen(TB_CA_MARK_BEGIN)) == 0) {
+            skip = 1;
+        } else if (ll >= strlen(TB_CA_MARK_END) && strncmp(p, TB_CA_MARK_END, strlen(TB_CA_MARK_END)) == 0) {
+            skip = 0;
+        } else if (!skip) {
+            if (o + ll > cap) return 0;
+            memcpy(out + o, p, ll);
+            o += ll;
+        }
+        p += ll;
+    }
+    return o;
+}
+
+int tb_install_ca(const char *pem, size_t len) {
+    if (!pem || len < 64 || len > 16384) return -1;
+    if (!tb_contains(pem, len, "BEGIN CERTIFICATE")) return -1;
+
+    mkdir("/etc/ssl", 0755);
+    mkdir("/etc/ssl/certs", 0755);
+    if (tb_write_atomic("/etc/ssl/certs/tetherback-ca.crt", pem, len) != 0) return -1;
+
+    size_t blen = strlen(TB_CA_MARK_BEGIN) + 1 + len + 1 + strlen(TB_CA_MARK_END) + 1;
+    char *block = (char *)malloc(blen + 1);
+    if (!block) return -1;
+    int bn = snprintf(block, blen + 1, "%s\n%.*s%s%s\n", TB_CA_MARK_BEGIN,
+                      (int)len, pem, (len && pem[len - 1] == '\n') ? "" : "\n", TB_CA_MARK_END);
+    if (bn < 0 || (size_t)bn > blen) {
+        free(block);
+        return -1;
+    }
+    size_t blockLen = (size_t)bn;
+
+    int updated = 0;
+    for (int i = 0; tb_ca_bundles[i]; i++) {
+        size_t oldLen = 0;
+        char *old = tb_read_file(tb_ca_bundles[i], &oldLen);
+        if (!old) continue;
+        char *clean = (char *)malloc(oldLen + blockLen + 2);
+        if (!clean) {
+            free(old);
+            continue;
+        }
+        size_t cleanLen = tb_strip_ca_block(old, oldLen, clean, oldLen);
+        free(old);
+        if (cleanLen + blockLen + 2 > oldLen + blockLen + 2) {
+            free(clean);
+            continue;
+        }
+        if (cleanLen > 0 && clean[cleanLen - 1] != '\n') clean[cleanLen++] = '\n';
+        memcpy(clean + cleanLen, block, blockLen);
+        cleanLen += blockLen;
+        if (tb_write_atomic(tb_ca_bundles[i], clean, cleanLen) == 0) updated++;
+        free(clean);
+    }
+
+    if (updated == 0) {
+        /* No public bundle exists on this device. Create the common paths so
+         * tunneled TLS verifies against the TetherBack CA. */
+        if (tb_write_atomic("/etc/ssl/certs/ca-certificates.crt", block, blockLen) == 0) updated++;
+        if (access("/etc/ssl/cert.pem", F_OK) != 0 &&
+            tb_write_atomic("/etc/ssl/cert.pem", block, blockLen) == 0) updated++;
+    }
+    free(block);
+    return updated > 0 ? 0 : -1;
 }
 
 void *usb_listen_thread(void *arg) {

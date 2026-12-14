@@ -17,7 +17,7 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 	defer p.stats.Streams.Add(-1)
 	defer c.Close()
 	c = &countingConn{Conn: c, up: &p.stats.BytesUp, down: &p.stats.BytesDown}
-	br := bufio.NewReader(c)
+	br := bufio.NewReaderSize(c, 32<<10)
 	var hdr [2]byte
 	if _, err := io.ReadFull(br, hdr[:]); err != nil || hdr[0] != 5 {
 		return
@@ -71,12 +71,19 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 		if !writeSOCKSOK(c) {
 			return
 		}
+		// Some protocols wait for a server banner. Do not block forever on the
+		// first client byte; fall through to a raw relay when it does not come.
+		_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 		first, err := br.Peek(1)
-		if err != nil {
-			return
-		}
-		if first[0] == 0x16 { // TLS handshake record
-			cfg, err := p.ca.ServerTLSConfig(host)
+		_ = c.SetReadDeadline(time.Time{})
+		if err == nil && first[0] == 0x16 { // TLS handshake record
+			// Raw TCP clients connect by IP after resolving DNS. Use SNI for
+			// the certificate and for the upstream handshake when present.
+			tlsHost := host
+			if sni := clientHelloServerName(br); sni != "" {
+				tlsHost = sni
+			}
+			cfg, err := p.ca.ServerTLSConfig(tlsHost)
 			if err != nil {
 				p.opts.Logf("SOCKS CA config failed")
 				return
@@ -88,7 +95,17 @@ func (p *Proxy) HandleSOCKS(c net.Conn) {
 				p.opts.Logf("SOCKS TLS handshake failed: %v", err)
 				return
 			}
-			p.serveTLS(tlsConn, target)
+			authority := target
+			if tlsHost != host {
+				authority = net.JoinHostPort(tlsHost, strconv.Itoa(int(port)))
+			}
+			head := probePlaintext(tlsConn)
+			client := &prefixConn{Conn: tlsConn, prefix: head}
+			if looksLikeHTTP(head) {
+				p.serveTLS(client, authority)
+			} else {
+				p.relayTLS(client, tlsHost, uint16(port))
+			}
 			return
 		}
 		up, err := net.DialTimeout("tcp", target, 20*time.Second)
